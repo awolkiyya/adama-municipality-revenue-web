@@ -37,7 +37,7 @@ export default function CreateTariffVersionPage() {
         description: values.description.trim() || null,
         effective_from: values.effective_from,
         effective_to: values.effective_to || null,
-        isActive: values.isActive,
+        is_active: values.isActive,
       });
 
       toast.success("Tariff version created successfully.");

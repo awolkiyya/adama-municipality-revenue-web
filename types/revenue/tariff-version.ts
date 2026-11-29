@@ -48,7 +48,7 @@ export interface CreateTariffVersionPayload {
 
     effective_to?: string | null;
 
-    isActive?: boolean;
+    is_active?: boolean;
 }
 
 export interface UpdateTariffVersionPayload {
@@ -64,7 +64,7 @@ export interface UpdateTariffVersionPayload {
 
     effective_to?: string | null;
 
-    isActive?: boolean;
+    is_active?: boolean;
 }
 
 export interface CurrentActiveTariffSummary {

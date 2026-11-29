@@ -42,7 +42,6 @@ import {
 
 import { RootState } from "@/lib/store/store";
 
-import { useRevenueServices } from "@/hooks/revenue/revenueService.hook";
 import {
   useDeleteTariffRule,
   useTariffRules,
@@ -62,6 +61,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import CopyFormulaSheet from "@/components/forms/CopyFormulaSheet";
+import { RevenueServiceSelector } from "@/components/input/RevenueServiceSelector";
 
 /* =========================================================================
    TYPES
@@ -100,6 +100,11 @@ interface TariffRuleFilters {
   calculationType: CalculationType | "ALL";
   serviceId: string;
 }
+
+type BasicTariffRuleFilters = Pick<
+  TariffRuleFilters,
+  "status" | "calculationType"
+>;
 
 interface TariffRuleApiRecord {
   id: string | number;
@@ -1093,11 +1098,6 @@ export default function TariffVersionDetailPage() {
   const [selectedSourceRule, setSelectedSourceRule] =
     useState<TariffRuleApiRecord | null>(null);
 
-  /* Services */
-
-  const { data: servicesData } = useRevenueServices();
-  const revenueServices = servicesData?.data ?? [];
-
   /* Delete */
 
   const deleteRule = useDeleteTariffRule();
@@ -1108,8 +1108,8 @@ export default function TariffVersionDetailPage() {
     useState<string | null>(null);
 
   /*
-   * The API receives applied server-side filters.
-   * Search and calculation type are filtered client-side.
+   * The API receives the applied service and status filters.
+   * Search and calculation type remain client-side filters.
    */
 
   const { data, isLoading } = useTariffRules({
@@ -1184,7 +1184,7 @@ export default function TariffVersionDetailPage() {
     [rules, filteredIds],
   );
 
-  /* Filter schema */
+  /* Basic filter schema: service selection is handled separately */
 
   const ruleFilters: FilterField[] = useMemo(
     () => [
@@ -1204,22 +1204,8 @@ export default function TariffVersionDetailPage() {
         icon: SlidersHorizontal,
         options: CALC_TYPE_OPTIONS,
       },
-      {
-        key: "serviceId",
-        label: "Service",
-        type: "select",
-        defaultValue: "ALL",
-        icon: CircleDot,
-        options: [
-          { label: "All Services", value: "ALL" },
-          ...revenueServices.map((service) => ({
-            label: service.name,
-            value: String(service.id),
-          })),
-        ],
-      },
     ],
-    [revenueServices],
+    [],
   );
 
   /* Applied filter count */
@@ -1385,7 +1371,6 @@ export default function TariffVersionDetailPage() {
     [],
   );
 
-
   /* Called by CopyFormulaSheet after successful copy */
 
   const handleFormulaCopied = useCallback(() => {
@@ -1471,20 +1456,47 @@ export default function TariffVersionDetailPage() {
         searchPlaceholder="Search rules by service..."
         searchLabel="Search tariff rules"
         title="Search and filter"
-        description="Search instantly, or choose filters and click Apply."
+        description="Search instantly, select a revenue service, or choose filters and click Apply."
         activeFilterCount={activeFilterCount}
         hasFilters={hasFilters}
         onApply={applyFilters}
         onClear={clearFilters}
       >
-        <Filters
-          schema={ruleFilters}
-          value={filters}
-          onChange={handleFiltersChange}
-          onReset={handleFiltersReset}
-          layout="row"
-          resetPosition="end"
-        />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div className="space-y-2">
+            <RevenueServiceSelector
+              value={
+                filters.serviceId === "ALL"
+                  ? ""
+                  : filters.serviceId
+              }
+              onChange={(serviceId) => {
+                handleFiltersChange({
+                  serviceId: serviceId || "ALL",
+                });
+              }}
+              placeholder="All revenue services"
+            />
+          </div>
+
+          <div className="lg:col-span-2">
+            <Filters
+              schema={ruleFilters}
+              value={{
+                status: filters.status,
+                calculationType: filters.calculationType,
+              }}
+              onChange={(next) => {
+                handleFiltersChange(
+                  next as Partial<BasicTariffRuleFilters>,
+                );
+              }}
+              onReset={handleFiltersReset}
+              layout="row"
+              resetPosition="end"
+            />
+          </div>
+        </div>
       </AppFilterBar>
 
       {/* Table */}

@@ -1,7 +1,9 @@
+
 "use client";
 
 import {
   use,
+  useCallback,
   useMemo,
 } from "react";
 
@@ -67,7 +69,6 @@ type PageProps = {
 const asString = (
   value: unknown,
 ): string => {
-
   if (
     value === undefined ||
     value === null
@@ -91,7 +92,6 @@ const asString = (
  * behavior.
  *
  * It NEVER:
- *
  * - calculates money
  * - calculates tariffs
  * - calculates totals
@@ -107,7 +107,6 @@ const normalizeFieldType = (
       | null
       | undefined;
 
-
   const rawType =
     baseField?.dataType ??
     baseField?.data_type ??
@@ -116,18 +115,12 @@ const normalizeFieldType = (
     baseField?.field_type ??
     "TEXT";
 
-
   const normalized =
     String(rawType)
       .toUpperCase()
-      .replace(
-        /[\s-]+/g,
-        "_",
-      );
-
+      .replace(/[\s-]+/g, "_");
 
   switch (normalized) {
-
     case "NUMBER":
     case "INTEGER":
     case "INT":
@@ -189,19 +182,12 @@ const mapRevenueServiceField = (
     field.baseField as
       | {
           id?: string;
-
           code?: string;
-
           name?: string;
-
           description?: string;
-
           dataType?: string;
-
           data_type?: string;
-
           type?: string;
-
           options?: unknown;
 
           measurementUnit?: {
@@ -227,8 +213,7 @@ const mapRevenueServiceField = (
   // ===================================================
 
   const validationRules =
-    field.validationRules ??
-    {};
+    field.validationRules ?? {};
 
 
   // ===================================================
@@ -236,9 +221,7 @@ const mapRevenueServiceField = (
   // ===================================================
 
   const fieldType =
-    normalizeFieldType(
-      field,
-    );
+    normalizeFieldType(field);
 
 
   // ===================================================
@@ -260,12 +243,9 @@ const mapRevenueServiceField = (
     baseField?.code ??
     field.baseFieldId;
 
-
   const label =
     field.label?.trim() ||
-    asString(
-      baseFieldLabel,
-    );
+    asString(baseFieldLabel);
 
 
   // ===================================================
@@ -287,7 +267,6 @@ const mapRevenueServiceField = (
     baseField?.measurement_unit ??
     null;
 
-
   const unit =
     measurementUnit?.symbol ??
     measurementUnit?.code ??
@@ -302,8 +281,7 @@ const mapRevenueServiceField = (
   const rawOptions =
     baseField?.options;
 
-
-    const options =
+  const options =
     Array.isArray(rawOptions)
       ? rawOptions
           .filter(
@@ -314,115 +292,90 @@ const mapRevenueServiceField = (
               option !== null,
           )
           .sort(
-            (
-              a,
-              b,
-            ) =>
+            (a, b) =>
               Number(
                 a.sortOrder ??
-                  a.sort_order ??
-                  0,
+                a.sort_order ??
+                0,
               ) -
               Number(
                 b.sortOrder ??
-                  b.sort_order ??
-                  0,
+                b.sort_order ??
+                0,
               ),
           )
-          .map(
-            (
-              option,
-            ) => ({
-              id: asString(
-                option.id ??
-                  option.value ??
-                  "",
-              ),
-  
-              value: asString(
-                option.value ??
-                  option.id ??
-                  "",
-              ),
-  
-              label: asString(
-                option.label ??
-                  option.name ??
-                  option.value ??
-                  option.id ??
-                  "",
-              ),
-  
-              sortOrder: Number(
-                option.sortOrder ??
-                  option.sort_order ??
-                  0,
-              ),
-  
-              isDefault:
-                Boolean(
-                  option.isDefault ??
-                    option.is_default ??
-                    false,
-                ),
-            }),
-          )
+          .map((option) => ({
+            id: asString(
+              option.id ??
+              option.value ??
+              "",
+            ),
+
+            value: asString(
+              option.value ??
+              option.id ??
+              "",
+            ),
+
+            label: asString(
+              option.label ??
+              option.name ??
+              option.value ??
+              option.id ??
+              "",
+            ),
+
+            sortOrder: Number(
+              option.sortOrder ??
+              option.sort_order ??
+              0,
+            ),
+
+            isDefault: Boolean(
+              option.isDefault ??
+              option.is_default ??
+              false,
+            ),
+          }))
           .filter(
-            (
-              option,
-            ) =>
+            (option) =>
               option.value !== "",
           )
       : undefined;
+
 
   // ===================================================
   // RESULT
   // ===================================================
 
   return {
-    id:
-      field.id,
+    id: field.id,
 
-    key:
-      asString(
-        baseFieldKey,
-      ),
+    key: asString(baseFieldKey),
 
     label,
 
-    type:
-      fieldType,
+    type: fieldType,
 
-    required:
-      Boolean(
-        field.isRequired,
-      ),
+    required: Boolean(field.isRequired),
 
-    min:
-      validationRules.min,
+    min: validationRules.min,
 
-    max:
-      validationRules.max,
+    max: validationRules.max,
 
-    ...(options &&
-    options.length > 0
-      ? {
-          options,
-        }
+    ...(options && options.length > 0
+      ? { options }
       : {}),
 
     ...(description
       ? {
           description,
-          helpText:
-            description,
+          helpText: description,
         }
       : {}),
 
     ...(unit
-      ? {
-          unit,
-        }
+      ? { unit }
       : {}),
   } as RevenueField;
 };
@@ -443,72 +396,41 @@ const mapRevenueService = (
   const revenueCode =
     service.revenueCode;
 
-
   const serviceCode =
     revenueCode?.code ??
     service.id;
-
 
   const category =
     revenueCode?.name ??
     "Revenue Service";
 
-
   const fields: RevenueField[] =
-    (
-      service.fields ??
-      []
-    )
+    (service.fields ?? [])
       .filter(
-        (
-          field,
-        ) =>
-          field.isActive !==
-          false,
+        (field) =>
+          field.isActive !== false,
       )
       .sort(
-        (
-          a,
-          b,
-        ) =>
-          Number(
-            a.sortOrder ??
-              0,
-          ) -
-          Number(
-            b.sortOrder ??
-              0,
-          ),
+        (a, b) =>
+          Number(a.sortOrder ?? 0) -
+          Number(b.sortOrder ?? 0),
       )
-      .map(
-        (
-          field,
-        ): RevenueField =>
-          mapRevenueServiceField(
-            field,
-          ),
-      );
-
+      .map(mapRevenueServiceField);
 
   return {
-    id:
-      service.id,
+    id: service.id,
 
-    code:
-      serviceCode,
+    code: serviceCode,
 
     category,
 
-    name:
-      service.name,
+    name: service.name,
 
     description:
-      service.description ??
-      "",
+      service.description ?? "",
 
     collectionMode:
-      service.collectionMode ??
-      "",
+      service.collectionMode ?? "",
 
     fields,
   };
@@ -522,17 +444,6 @@ const mapRevenueService = (
 /**
  * Converts the API response into the small result
  * contract expected by AssessmentForm.
- *
- * AssessmentForm expects:
- *
- * {
- *   message: string;
- *   referenceId: string;
- *   status:
- *     | "DRAFT_SAVED"
- *     | "SUBMITTED"
- *     | "UPDATED";
- * }
  */
 const toSubmissionResult = (
   response: {
@@ -549,16 +460,11 @@ const toSubmissionResult = (
   const data =
     response.data;
 
-
   const assessment =
     data &&
     typeof data === "object"
-      ? data as Record<
-          string,
-          unknown
-        >
+      ? data as Record<string, unknown>
       : {};
-
 
   const referenceId =
     assessment.referenceId ??
@@ -566,16 +472,13 @@ const toSubmissionResult = (
     assessment.id ??
     "";
 
-
   return {
     message:
       response.message ??
       fallbackMessage,
 
-      assessmentNumber:
-      asString(
-        referenceId,
-      ),
+    assessmentNumber:
+      asString(referenceId),
 
     status,
   };
@@ -604,22 +507,14 @@ export default function EditAssessmentPage({
   // ===================================================
 
   const {
-    data:
-      assessmentResponse,
+    data: assessmentResponse,
 
-    isLoading:
-      assessmentLoading,
+    isLoading: assessmentLoading,
 
-    isError:
-      assessmentIsError,
+    isError: assessmentIsError,
 
-    error:
-      assessmentQueryError,
-
-  } =
-    useAssessment(
-      id,
-    );
+    error: assessmentQueryError,
+  } = useAssessment(id);
 
 
   /*
@@ -635,9 +530,7 @@ export default function EditAssessmentPage({
    */
 
   const assessment =
-    assessmentResponse?.data ??
-    null;
-
+    assessmentResponse?.data ?? null;
 
   const assessmentError =
     assessmentQueryError instanceof Error
@@ -652,26 +545,18 @@ export default function EditAssessmentPage({
   // ===================================================
 
   const {
-    data:
-      citizensData,
+    data: citizensData,
 
-    isLoading:
-      citizensLoading,
+    isLoading: citizensLoading,
 
-    isError:
-      citizensError,
+    isError: citizensError,
   } = useCitizens();
-
 
   const taxpayers =
     useMemo(
       () =>
-        citizensData?.data ??
-        [],
-
-      [
-        citizensData,
-      ],
+        citizensData?.data ?? [],
+      [citizensData],
     );
 
 
@@ -679,58 +564,124 @@ export default function EditAssessmentPage({
   // REVENUE SERVICES
   // ===================================================
 
+  /*
+   * Only load services that support assessment
+   * collection.
+   *
+   * ASSESSMENT_ONLY:
+   * Services exclusively collected through assessment.
+   *
+   * BOTH:
+   * Services supporting both assessment and direct
+   * collection.
+   */
+
   const {
-    data:
-      revenueServicesData,
+    data: assessmentOnlyData,
 
-    isLoading:
-      revenueServicesLoading,
+    isLoading: assessmentOnlyLoading,
 
-    isError:
-      revenueServicesError,
+    isError: assessmentOnlyError,
 
-    refetch:
-      refetchRevenueServices,
+    refetch: refetchAssessmentOnly,
+  } = useRevenueServices({
+    is_active: true,
+    collection_mode: "ASSESSMENT_ONLY",
+    per_page: 100,
+    page: 1,
+  });
 
-  } =
-    useRevenueServices({
-      is_active:
-        true,
 
-      per_page:
-        100,
+  const {
+    data: bothCollectionModesData,
 
-      page:
-        1,
-    });
+    isLoading: bothCollectionModesLoading,
+
+    isError: bothCollectionModesError,
+
+    refetch: refetchBothCollectionModes,
+  } = useRevenueServices({
+    is_active: true,
+    collection_mode: "BOTH",
+    per_page: 100,
+    page: 1,
+  });
 
 
   // ===================================================
-  // MAP API SERVICES
+  // COMBINED LOADING AND ERROR STATES
+  // ===================================================
+
+  const revenueServicesLoading =
+    assessmentOnlyLoading ||
+    bothCollectionModesLoading;
+
+  const revenueServicesError =
+    assessmentOnlyError ||
+    bothCollectionModesError;
+
+
+  // ===================================================
+  // REFRESH BOTH REVENUE SERVICE QUERIES
+  // ===================================================
+
+  const refetchRevenueServices =
+    useCallback(async () => {
+
+      await Promise.all([
+        refetchAssessmentOnly(),
+        refetchBothCollectionModes(),
+      ]);
+
+    }, [
+      refetchAssessmentOnly,
+      refetchBothCollectionModes,
+    ]);
+
+
+  // ===================================================
+  // MAP AND COMBINE API SERVICES
   // ===================================================
 
   const revenueServices =
-    useMemo<RevenueService[]>(
-      () => {
+    useMemo<RevenueService[]>(() => {
 
-        const apiServices =
-          revenueServicesData?.data ??
-          [];
+      const assessmentOnlyServices =
+        assessmentOnlyData?.data ?? [];
 
-        return apiServices.map(
-          (
-            service,
-          ) =>
-            mapRevenueService(
+      const bothCollectionServices =
+        bothCollectionModesData?.data ?? [];
+
+
+      // Combine both collection modes.
+      const combinedServices = [
+        ...assessmentOnlyServices,
+        ...bothCollectionServices,
+      ];
+
+
+      // Prevent duplicate services using service ID.
+      const uniqueServices = Array.from(
+        new Map(
+          combinedServices.map(
+            (service) => [
+              service.id,
               service,
-            ),
-        );
-      },
+            ],
+          ),
+        ).values(),
+      );
 
-      [
-        revenueServicesData,
-      ],
-    );
+
+      // Convert API services into AssessmentForm format.
+      return uniqueServices.map(
+        mapRevenueService,
+      );
+
+    }, [
+      assessmentOnlyData,
+      bothCollectionModesData,
+    ]);
 
 
   // ===================================================
@@ -738,26 +689,17 @@ export default function EditAssessmentPage({
   // ===================================================
 
   const {
-    mutateAsync:
-      updateAssessment,
-
-    isPending:
-      updateAssessmentPending,
-
-  } =
-    useUpdateAssessment();
+    mutateAsync: updateAssessment,
+  } = useUpdateAssessment();
 
 
   // ===================================================
   // BACK
   // ===================================================
 
-  const handleBack =
-    () => {
-
-      window.history.back();
-
-    };
+  const handleBack = () => {
+    window.history.back();
+  };
 
 
   // ===================================================
@@ -788,10 +730,8 @@ export default function EditAssessmentPage({
       const response =
         await updateAssessment({
           id,
-          data:
-            formData,
+          data: formData,
         });
-
 
       return toSubmissionResult(
         response,
@@ -822,14 +762,11 @@ export default function EditAssessmentPage({
         "DRAFT",
       );
 
-
       const response =
         await updateAssessment({
           id,
-          data:
-            formData,
+          data: formData,
         });
-
 
       return toSubmissionResult(
         response,
@@ -843,9 +780,7 @@ export default function EditAssessmentPage({
   // LOADING
   // ===================================================
 
-  if (
-    assessmentLoading
-  ) {
+  if (assessmentLoading) {
 
     return (
       <div className="m-auto max-w-5xl py-10">
@@ -884,13 +819,10 @@ export default function EditAssessmentPage({
             }
           </p>
 
-
           <Button
             className="mt-4"
             variant="outline"
-            onClick={
-              handleBack
-            }
+            onClick={handleBack}
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
 
@@ -943,14 +875,11 @@ export default function EditAssessmentPage({
 
         overlayClassName="bg-transparent"
 
-
         actions={
           <Button
             type="button"
             variant="secondary"
-            onClick={
-              handleBack
-            }
+            onClick={handleBack}
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
 
@@ -965,7 +894,6 @@ export default function EditAssessmentPage({
       ================================================= */}
 
       <AssessmentForm
-
         mode="edit"
 
         initialAssessment={
@@ -997,8 +925,7 @@ export default function EditAssessmentPage({
         }
 
         onRetryRevenueServices={
-          () =>
-            refetchRevenueServices()
+          refetchRevenueServices
         }
 
         onSubmit={
@@ -1012,7 +939,6 @@ export default function EditAssessmentPage({
         onBack={
           handleBack
         }
-
       />
 
     </div>

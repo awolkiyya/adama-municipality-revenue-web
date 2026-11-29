@@ -579,6 +579,7 @@ const revenueServices = useMemo<RevenueService[]>(() => {
   assessmentOnlyData,
   bothCollectionModesData,
 ]);
+
   /*
    * --------------------------------------------------------------------------
    * Mutations

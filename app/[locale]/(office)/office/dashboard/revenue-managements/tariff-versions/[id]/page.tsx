@@ -1462,7 +1462,7 @@ export default function TariffVersionDetailPage() {
         onApply={applyFilters}
         onClear={clearFilters}
       >
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 ">
           <div className="space-y-2">
             <RevenueServiceSelector
               value={

@@ -4,13 +4,18 @@ import { PaginatedResponse, SingleResponse } from "@/types/api";
 import { AuthUser, UserQueryParams, UserResponse } from "@/types/user";
 
 
-export async function fetchPrivateImage(path: string): Promise<string> {
-  const res = await api.get( `${path}`, {
-    responseType: "blob",
-  });
 
-  return URL.createObjectURL(res.data);
+export async function fetchPrivateImage(uuid: string): Promise<string> {
+  const response = await api.get(
+    `/private-file/${encodeURIComponent(uuid)}/url`,
+    {
+      responseType: "blob",
+    }
+  );
+
+  return URL.createObjectURL(response.data);
 }
+
 
 
 export const UserService = {

@@ -723,22 +723,14 @@ export function PaymentTab({
       </div>
 
       {selectedFile && (
-        <PrivateFilePreviewDialog
-          open={Boolean(selectedFile)}
-          path={
-            selectedFile.url ??
-            null
-          }
-          fileName={
-            selectedFile.original_name ||
-            "Transfer evidence"
-          }
-          mimeType={
-            selectedFile.mime_type
-          }
-          onClose={closePreview}
-          onDownload={handleDownload}
-        />
+       <PrivateFilePreviewDialog
+       open={Boolean(selectedFile)}
+       path={selectedFile.uuid ?? null}
+       fileName={selectedFile.original_name || "Transfer evidence"}
+       mimeType={selectedFile.mime_type}
+       onClose={closePreview}
+       onDownload={handleDownload}
+     />
       )}
     </>
   );

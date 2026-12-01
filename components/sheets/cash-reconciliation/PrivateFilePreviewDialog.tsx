@@ -62,7 +62,6 @@ function LoadingPanel() {
   return (
     <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 text-muted-foreground">
       <Loader2 className="size-6 animate-spin" />
-
       <p className="text-sm">Loading document...</p>
     </div>
   );
@@ -166,12 +165,12 @@ function PrivateImageViewer({
       <img
         src={url}
         alt={fileName}
-        onLoad={(event) =>
+        onLoad={(event) => {
           setNatural({
             w: event.currentTarget.naturalWidth,
             h: event.currentTarget.naturalHeight,
-          })
-        }
+          });
+        }}
         onError={onError}
         onDoubleClick={onToggleZoom}
         draggable={false}
@@ -220,7 +219,6 @@ function PrivatePdfViewer({
           className="inline-flex shrink-0 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
         >
           Open in new tab
-
           <ExternalLink className="size-3" />
         </a>
       </div>
@@ -247,10 +245,6 @@ function PrivatePdfViewer({
 /* Dialog wrapper                                                             */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Remount the internal dialog state whenever the selected file or open state
- * changes. This resets zoom, loading, and error state without reset effects.
- */
 export default function PrivateFilePreviewDialog(
   props: PrivateFilePreviewDialogProps
 ) {
@@ -285,10 +279,12 @@ function PrivateFilePreviewDialogContent({
   const normalizedMimeType = mimeType?.toLowerCase() ?? "";
 
   const isImage =
-    IMAGE_EXTENSIONS.includes(extension);
+    IMAGE_EXTENSIONS.includes(extension) ||
+    normalizedMimeType.startsWith("image/");
 
   const isPdf =
-    normalizedMimeType === "application/pdf" || extension === "pdf";
+    normalizedMimeType === "application/pdf" ||
+    extension === "pdf";
 
   const kind: FileKind = isPdf
     ? "pdf"
@@ -306,6 +302,7 @@ function PrivateFilePreviewDialogContent({
   const {
     url: imageUrl,
     loading: imageLoading,
+    error: imageError,
   } = usePrivateImage(isImage && open ? path : null);
 
   /* ---------------------------------------------------------------------- */
@@ -320,22 +317,19 @@ function PrivateFilePreviewDialogContent({
 
   const [failed, setFailed] = useState(false);
 
-  /**
-   * Fetch authenticated PDF content.
-   *
-   * The object URL is revoked when:
-   * - The dialog closes.
-   * - The selected file changes.
-   * - The component unmounts.
-   * - The request finishes after the component has unmounted.
-   */
   useEffect(() => {
     if (!open || !path || !isPdf) {
+      setDocumentUrl(null);
+      setDocumentLoading(false);
       return;
     }
 
     let active = true;
     let objectUrl: string | null = null;
+
+    setDocumentLoading(true);
+    setFailed(false);
+    setDocumentUrl(null);
 
     fetchPrivateImage(path)
       .then((url) => {
@@ -373,18 +367,13 @@ function PrivateFilePreviewDialogContent({
   /* Viewer state                                                           */
   /* ---------------------------------------------------------------------- */
 
-  /**
-   * null = fit to screen
-   * number = zoom scale factor
-   *
-   * This state resets automatically because the dialog content is keyed
-   * by the selected file and open state.
-   */
   const [zoom, setZoom] = useState<number | null>(null);
 
   const url = isImage ? imageUrl : documentUrl;
 
   const loading = isImage ? imageLoading : documentLoading;
+
+  const previewFailed = failed || imageError;
 
   /* ---------------------------------------------------------------------- */
   /* Zoom controls                                                          */
@@ -467,7 +456,11 @@ function PrivateFilePreviewDialogContent({
   /* ---------------------------------------------------------------------- */
 
   const canOpenInTab =
-    Boolean(url) && !failed && (isPdf || isImage);
+    Boolean(url) &&
+    !previewFailed &&
+    (isPdf || isImage);
+
+  const missingPath = open && !path;
 
   /* ---------------------------------------------------------------------- */
   /* Render                                                                 */
@@ -489,9 +482,7 @@ function PrivateFilePreviewDialogContent({
           "sm:h-[90vh] sm:max-h-[900px] sm:w-[calc(100%-2rem)] sm:max-w-5xl sm:rounded-xl sm:border"
         )}
       >
-        {/* ---------------------------------------------------------------- */}
-        {/* Header                                                           */}
-        {/* ---------------------------------------------------------------- */}
+        {/* Header */}
 
         <DialogHeader className="shrink-0 border-b bg-background px-4 py-3 pr-12 text-left sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
@@ -524,13 +515,11 @@ function PrivateFilePreviewDialogContent({
           </div>
         </DialogHeader>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Toolbar                                                          */}
-        {/* ---------------------------------------------------------------- */}
+        {/* Toolbar */}
 
         <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted/30 px-2 py-1.5 sm:px-4">
           <div className="flex min-w-0 items-center">
-            {isImage && !failed ? (
+            {isImage && !previewFailed ? (
               <div className="flex items-center rounded-lg border bg-background p-0.5">
                 <Button
                   type="button"
@@ -630,7 +619,6 @@ function PrivateFilePreviewDialogContent({
                     rel="noopener noreferrer"
                   >
                     <ExternalLink className="mr-2 size-4" />
-
                     {isPdf ? "Open PDF" : "Open in new tab"}
                   </a>
                 </Button>
@@ -661,23 +649,32 @@ function PrivateFilePreviewDialogContent({
           </div>
         </div>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Body                                                             */}
-        {/* ---------------------------------------------------------------- */}
+        {/* Body */}
 
         <div className="relative min-h-0 flex-1 bg-muted/50">
           <div className="absolute inset-0 overflow-auto overscroll-contain">
-            {loading ? (
+            {missingPath ? (
+              <MessagePanel
+                kind={kind}
+                tone="error"
+                title="File unavailable"
+                message="The file identifier is missing. Close this window and try opening the file again."
+                onDownload={onDownload}
+                downloadLabel="Download"
+              />
+            ) : loading ? (
               <LoadingPanel />
-            ) : failed || !url ? (
+            ) : previewFailed ? (
               <MessagePanel
                 kind={kind}
                 tone="error"
                 title="Unable to load this document"
-                message="Something went wrong while loading the preview. You can still download the original file."
+                message="The preview could not be loaded. Check your connection and permissions, or download the original file."
                 onDownload={onDownload}
                 downloadLabel="Download"
               />
+            ) : !url ? (
+              <LoadingPanel />
             ) : isImage ? (
               <PrivateImageViewer
                 key={url}
@@ -706,9 +703,7 @@ function PrivateFilePreviewDialogContent({
           </div>
         </div>
 
-        {/* ---------------------------------------------------------------- */}
-        {/* Footer                                                           */}
-        {/* ---------------------------------------------------------------- */}
+        {/* Footer */}
 
         <div className="flex shrink-0 items-center justify-between gap-3 border-t bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
           <p className="hidden text-xs text-muted-foreground lg:block">

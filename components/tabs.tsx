@@ -29,6 +29,7 @@ import {
 } from "@/utils/helpers";
 import { formatEthiopianDate } from "@/lib/utils";
 import type { FileView, InvoiceView } from "@/types/payment/ui";
+import PrivateFilePreviewDialog from "./sheets/cash-reconciliation/PrivateFilePreviewDialog";
 
 /**
  * Format a date using the Ethiopian calendar.
@@ -428,27 +429,42 @@ export function InvoiceTab({
   );
 }
 
+
+// Keep your existing PaymentView, FileView and other helper imports.
+
+type PreviewableFile = FileView & {
+  uuid?: string;
+  mime_type?: string | null;
+  url?: string | null;
+};
+
 /**
  * Payment method details and transfer evidence.
  */
 export function PaymentTab({
   p,
   openFile,
-  isOpening,
 }: {
   p: PaymentView;
   openFile?: (file: FileView) => Promise<unknown> | void;
-  isOpening?: (id: string) => boolean;
 }) {
+  const [selectedFile, setSelectedFile] =
+    useState<PreviewableFile | null>(null);
+
   const bank =
     p.payment_method === "BANK_TRANSFER"
       ? p.bank_transfer_details
       : null;
 
   const online =
-    p.payment_method === "ONLINE" ? p.online_details : null;
+    p.payment_method === "ONLINE"
+      ? p.online_details
+      : null;
 
-  const cash = p.payment_method === "CASH" ? p.cash_details : null;
+  const cash =
+    p.payment_method === "CASH"
+      ? p.cash_details
+      : null;
 
   const files = bank?.files ?? [];
 
@@ -477,212 +493,256 @@ export function PaymentTab({
     );
   };
 
+  const openPreview = (file: FileView) => {
+    const previewFile = file as PreviewableFile;
+
+    if (!previewFile.uuid && !previewFile.url) {
+      return;
+    }
+
+    setSelectedFile(previewFile);
+  };
+
+  const closePreview = () => {
+    setSelectedFile(null);
+  };
+
+  const handleDownload = () => {
+    if (!selectedFile) return;
+
+    // Keep the existing file-opening behavior as a fallback.
+    // The callback uses your authenticated file-opening service.
+    if (openFile) {
+      void openFile(selectedFile);
+    }
+  };
+
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
-      <Panel title="References">
-        <Fields
-          rows={[
-            {
-              label: "Payment number",
-              value: p.payment_number,
-              mono: true,
-            },
-            {
-              label: "Transaction",
-              value: p.transaction_reference,
-              mono: true,
-            },
-            {
-              label: "Provider reference",
-              value: p.provider_reference,
-              mono: true,
-            },
-            {
-              label: "Source",
-              value: label(p.payment_source),
-            },
-            {
-              label: "Provider",
-              value: providerName(p.payment_provider),
-            },
-          ]}
-        />
-      </Panel>
-
-      {bank && (
-        <Panel title="Bank transfer">
+    <>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel title="References">
           <Fields
             rows={[
               {
-                label: "Bank",
-                value: bank.bank_account?.bank_name,
-              },
-              {
-                label: "Account name",
-                value: bank.bank_account?.account_name,
-              },
-              {
-                label: "Reference",
-                value: bank.transfer_reference,
+                label: "Payment number",
+                value: p.payment_number,
                 mono: true,
               },
               {
-                label: "Transfer date",
-                value: safeDate(bank.transfer_date),
-              },
-              {
-                label: "Sender",
-                value: bank.sender_name,
-              },
-              {
-                label: "Sender account",
-                value: bank.sender_account,
+                label: "Transaction",
+                value: p.transaction_reference,
                 mono: true,
               },
               {
-                label: "Verification",
-                value: bank.verification_status ? (
-                  <Badge variant="outline">
-                    {label(bank.verification_status)}
-                  </Badge>
-                ) : null,
+                label: "Provider reference",
+                value: p.provider_reference,
+                mono: true,
               },
               {
-                label: "Notes",
-                value: bank.notes,
+                label: "Source",
+                value: label(p.payment_source),
+              },
+              {
+                label: "Provider",
+                value: providerName(p.payment_provider),
               },
             ]}
           />
         </Panel>
-      )}
 
-      {online && (
-        <Panel title="Online payment">
-          <Fields
-            rows={[
-              {
-                label: "Checkout reference",
-                value: online.checkout_reference,
-                mono: true,
-              },
-              {
-                label: "Provider transaction",
-                value: online.provider_transaction_id,
-                mono: true,
-              },
-              {
-                label: "Provider status",
-                value: label(online.provider_status),
-              },
-              {
-                label: "Paid at",
-                value: safeDate(online.paid_at),
-              },
-            ]}
-          />
+        {bank && (
+          <Panel title="Bank transfer">
+            <Fields
+              rows={[
+                {
+                  label: "Bank",
+                  value: bank.bank_account?.bank_name,
+                },
+                {
+                  label: "Account name",
+                  value: bank.bank_account?.account_name,
+                },
+                {
+                  label: "Reference",
+                  value: bank.transfer_reference,
+                  mono: true,
+                },
+                {
+                  label: "Transfer date",
+                  value: safeDate(bank.transfer_date),
+                },
+                {
+                  label: "Sender",
+                  value: bank.sender_name,
+                },
+                {
+                  label: "Sender account",
+                  value: bank.sender_account,
+                  mono: true,
+                },
+                {
+                  label: "Verification",
+                  value: bank.verification_status ? (
+                    <Badge variant="outline">
+                      {label(bank.verification_status)}
+                    </Badge>
+                  ) : null,
+                },
+                {
+                  label: "Notes",
+                  value: bank.notes,
+                },
+              ]}
+            />
+          </Panel>
+        )}
 
-          {canOpenCheckout && (
-            <Button
-              variant="outline"
-              className="mt-4 w-full"
-              onClick={openCheckout}
-            >
-              <ExternalLink className="mr-2 size-4" />
-              Open checkout page
-            </Button>
-          )}
-        </Panel>
-      )}
+        {online && (
+          <Panel title="Online payment">
+            <Fields
+              rows={[
+                {
+                  label: "Checkout reference",
+                  value: online.checkout_reference,
+                  mono: true,
+                },
+                {
+                  label: "Provider transaction",
+                  value: online.provider_transaction_id,
+                  mono: true,
+                },
+                {
+                  label: "Provider status",
+                  value: label(online.provider_status),
+                },
+                {
+                  label: "Paid at",
+                  value: safeDate(online.paid_at),
+                },
+              ]}
+            />
 
-      {cash && (
-        <Panel title="Cash collection">
-          <Fields
-            rows={[
-              {
-                label: "Received",
-                value: safeDate(cash.cash_received_at),
-              },
-              {
-                label: "Received by",
-                value:
-                  cash.received_by_user?.name ??
-                  cash.received_by,
-              },
-              {
-                label: "Cashier session",
-                value: cash.cashier_session_id,
-                mono: true,
-              },
-              {
-                label: "Notes",
-                value: cash.notes,
-              },
-            ]}
-          />
-        </Panel>
-      )}
+            {canOpenCheckout && (
+              <Button
+                variant="outline"
+                className="mt-4 w-full"
+                onClick={openCheckout}
+              >
+                <ExternalLink className="mr-2 size-4" />
+                Open checkout page
+              </Button>
+            )}
+          </Panel>
+        )}
 
-      {files.length > 0 && (
-        <Panel title="Transfer evidence">
-          <ul className="space-y-2 pt-2">
-            {files.map((file) => {
-              const opening = Boolean(isOpening?.(file.id));
+        {cash && (
+          <Panel title="Cash collection">
+            <Fields
+              rows={[
+                {
+                  label: "Received",
+                  value: safeDate(cash.cash_received_at),
+                },
+                {
+                  label: "Received by",
+                  value:
+                    cash.received_by_user?.name ??
+                    cash.received_by,
+                },
+                {
+                  label: "Cashier session",
+                  value: cash.cashier_session_id,
+                  mono: true,
+                },
+                {
+                  label: "Notes",
+                  value: cash.notes,
+                },
+              ]}
+            />
+          </Panel>
+        )}
 
-              return (
-                <li
-                  key={file.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border p-3"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                      <FileText className="size-4" />
-                    </span>
+        {files.length > 0 && (
+          <Panel title="Transfer evidence">
+            <ul className="space-y-2 pt-2">
+              {files.map((file) => {
+                const previewFile = file as PreviewableFile;
 
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">
-                        {file.original_name || "Transfer evidence"}
-                      </p>
+                const canPreview = Boolean(
+                  previewFile.uuid || previewFile.url,
+                );
 
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {fileMeta(file)}
-                      </p>
+                return (
+                  <li
+                    key={file.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border p-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                        <FileText className="size-4" />
+                      </span>
+
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {file.original_name ||
+                            "Transfer evidence"}
+                        </p>
+
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                          {fileMeta(file)}
+                        </p>
+                      </div>
                     </div>
-                  </div>
 
-                  {openFile && (
                     <Button
+                      type="button"
                       size="sm"
                       variant="outline"
-                      disabled={opening}
-                      onClick={() => {
-                        void openFile(file);
-                      }}
+                      disabled={!canPreview}
+                      onClick={() => openPreview(file)}
                     >
-                      {opening ? (
-                        <Loader2 className="mr-2 size-4 animate-spin" />
-                      ) : (
-                        <ExternalLink className="mr-2 size-4" />
-                      )}
+                      <ExternalLink className="mr-2 size-4" />
                       View
                     </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
-      )}
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
+        )}
 
-      {note && (
-        <Panel title="Notes">
-          <p className="whitespace-pre-wrap pt-2 text-sm leading-6 text-muted-foreground">
-            {note}
-          </p>
-        </Panel>
+        {note && (
+          <Panel title="Notes">
+            <p className="whitespace-pre-wrap pt-2 text-sm leading-6 text-muted-foreground">
+              {note}
+            </p>
+          </Panel>
+        )}
+      </div>
+
+      {selectedFile && (
+        <PrivateFilePreviewDialog
+          open={Boolean(selectedFile)}
+          path={
+            selectedFile.uuid ??
+            null
+          }
+          fileName={
+            selectedFile.original_name ||
+            "Transfer evidence"
+          }
+          mimeType={
+            selectedFile.mime_type
+          }
+          onClose={closePreview}
+          onDownload={handleDownload}
+        />
       )}
-    </div>
+    </>
   );
 }
+
 
 /**
  * Payment activity timeline.

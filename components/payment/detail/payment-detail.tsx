@@ -5,11 +5,14 @@ import { ArrowLeft, FileText, RefreshCw, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Notice, PageSkeleton } from "@/components/ui";
 
 import {
   useCompleteCashPayment,
   usePayment,
 } from "@/hooks/payment/payment.hook";
+
+
 import { useOpenFile } from "@/hooks/use-open-file";
 
 import type {
@@ -17,55 +20,109 @@ import type {
   PaymentDetailRoutes,
   PaymentDetailTab,
   PaymentDetailVariant,
+  PaymentDetailSource,
   PaymentView,
 } from "@/types/payment/ui";
+
 import {
   PaymentDetailView,
   type PaymentDetailViewProps,
 } from "./payment-detail-view";
-import { Notice, PageSkeleton } from "@/components/ui";
+
 import { errorMessage } from "@/utils/helpers";
+import { useTaxpayerPayment } from "@/hooks/taxpayer/use-taxpayer-payments";
 
 export type PaymentDetailProps = {
   paymentId: string;
   routes?: PaymentDetailRoutes;
   can?: PaymentDetailPermissions;
+
+  /** Determines which API endpoint supplies the payment. */
+  source?: PaymentDetailSource;
+
+  /** Determines how the payment detail is displayed. */
   variant?: PaymentDetailVariant;
+
   defaultTab?: PaymentDetailTab;
+
   /** Where "Back" goes. Ignored if onBack is given. */
   backHref?: string;
+
   onBack?: () => void;
 } & Pick<PaymentDetailViewProps, "headerActions" | "notice" | "extra">;
 
 /**
- * Data container: fetches the payment, wires actions, and renders PaymentDetailView.
- * To use another data source (citizen portal, cashier app, tests), render
- * PaymentDetailView directly with your own `payment` and handlers.
+ * Data container:
+ * - Management source uses the management payment endpoint.
+ * - Taxpayer source uses the taxpayer payment endpoint.
+ *
+ * Both queries are declared unconditionally to follow React hook rules.
+ * Only the selected query is enabled.
  */
 export function PaymentDetail({
   paymentId,
+  source = "management",
   backHref,
   onBack,
   ...viewProps
 }: PaymentDetailProps) {
   const router = useRouter();
 
-  const { data: response, isLoading, isError, error, refetch, isFetching } =
-    usePayment(paymentId, Boolean(paymentId));
+  const isTaxpayer = source === "taxpayer";
 
-  // Remove this cast once the shared payment types match the current resource.
+  /* ---------------------------------------------------------------------- */
+  /* Payment queries                                                        */
+  /* ---------------------------------------------------------------------- */
+
+  const managementQuery = usePayment(
+    paymentId,
+    Boolean(paymentId) && !isTaxpayer,
+  );
+
+  const taxpayerQuery = useTaxpayerPayment(
+    paymentId,
+    Boolean(paymentId) && isTaxpayer,
+  );
+
+  const activeQuery = isTaxpayer ? taxpayerQuery : managementQuery;
+
+  const {
+    data: response,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = activeQuery;
+
+  // Remove this cast once the shared payment types match both API resources.
   const payment = response?.data as unknown as PaymentView | undefined;
 
+  /* ---------------------------------------------------------------------- */
+  /* Mutations and file handling                                            */
+  /* ---------------------------------------------------------------------- */
+
   const completeCash = useCompleteCashPayment();
+
   const { openFile, isOpening } = useOpenFile();
 
-  const goBack = onBack ?? (backHref ? () => router.push(backHref) : undefined);
-  const backButton = goBack && (
+  /* ---------------------------------------------------------------------- */
+  /* Navigation                                                             */
+  /* ---------------------------------------------------------------------- */
+
+  const goBack =
+    onBack ?? (backHref ? () => router.push(backHref) : undefined);
+
+  const backButton = goBack ? (
     <Button variant="outline" onClick={goBack}>
       <ArrowLeft className="mr-2 size-4" />
       Back
     </Button>
-  );
+  ) : undefined;
+
+  /* ---------------------------------------------------------------------- */
+  /* Validation                                                             */
+  /* ---------------------------------------------------------------------- */
 
   if (!paymentId) {
     return (
@@ -78,7 +135,17 @@ export function PaymentDetail({
     );
   }
 
-  if (isLoading && !payment) return <PageSkeleton />;
+  /* ---------------------------------------------------------------------- */
+  /* Loading                                                                */
+  /* ---------------------------------------------------------------------- */
+
+  if (isLoading && !payment) {
+    return <PageSkeleton />;
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Error                                                                  */
+  /* ---------------------------------------------------------------------- */
 
   if (isError && !payment) {
     return (
@@ -89,6 +156,7 @@ export function PaymentDetail({
         actions={
           <>
             {backButton}
+
             <Button onClick={() => void refetch()}>
               <RefreshCw className="mr-2 size-4" />
               Try again
@@ -98,6 +166,10 @@ export function PaymentDetail({
       />
     );
   }
+
+  /* ---------------------------------------------------------------------- */
+  /* Not found                                                              */
+  /* ---------------------------------------------------------------------- */
 
   if (!payment) {
     return (
@@ -110,16 +182,30 @@ export function PaymentDetail({
     );
   }
 
+  /* ---------------------------------------------------------------------- */
+  /* Cash payment completion                                                */
+  /* ---------------------------------------------------------------------- */
+
   async function handleCompleteCash() {
+    if (isTaxpayer) {
+      return;
+    }
+
     try {
       await completeCash.mutateAsync(payment!.id);
+
       toast.success("Cash payment completed.");
+
       await refetch();
     } catch (e) {
       toast.error(errorMessage(e));
       throw e;
     }
   }
+
+  /* ---------------------------------------------------------------------- */
+  /* Render                                                                 */
+  /* ---------------------------------------------------------------------- */
 
   return (
     <PaymentDetailView
@@ -128,10 +214,12 @@ export function PaymentDetail({
       onBack={goBack}
       onRefresh={() => void refetch()}
       isRefreshing={isFetching}
-      onCompleteCash={handleCompleteCash}
-      isCompleting={completeCash.isPending}
+      onCompleteCash={isTaxpayer ? undefined : handleCompleteCash}
+      isCompleting={isTaxpayer ? false : completeCash.isPending}
       completeError={
-        completeCash.isError ? errorMessage(completeCash.error) : null
+        isTaxpayer || !completeCash.isError
+          ? null
+          : errorMessage(completeCash.error)
       }
       openFile={openFile}
       isOpening={isOpening}

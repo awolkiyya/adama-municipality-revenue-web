@@ -138,6 +138,10 @@ export type PaymentDetailTab =
   | "activity";
 
 export type PaymentDetailVariant = "page" | "embedded";
+/**
+ * Determines which API endpoint supplies the payment.
+ */
+export type PaymentDetailSource = "management" | "taxpayer";
 
 /** Where links inside the view should go. Omit a route to hide that link. */
 export type PaymentDetailRoutes = {

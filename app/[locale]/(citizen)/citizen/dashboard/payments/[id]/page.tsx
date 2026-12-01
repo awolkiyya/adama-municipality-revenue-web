@@ -53,6 +53,7 @@ export default function CitizenPaymentDetailPage() {
       backHref={citizenPaths.payments}
       routes={citizenRoutes}
       can={{ viewActivity: true}}
+      source="taxpayer"
       notice={(p) =>
         ["PENDING", "PROCESSING"].includes(p.status) ? (
           <Alert>

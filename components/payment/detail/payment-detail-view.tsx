@@ -216,7 +216,7 @@ export function PaymentDetailView({
         <PaymentTab
           p={payment}
           openFile={openFile}
-          isOpening={isOpening}
+          // isOpening={isOpening}
         />
       ),
     },

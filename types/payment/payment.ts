@@ -164,6 +164,8 @@ export interface PaymentBankAccount {
 
 export interface PaymentFile {
   id: string;
+  uuid:string;
+  url:string;
   original_name: string | null;
   mime_type: string | null;
   size: number | null;

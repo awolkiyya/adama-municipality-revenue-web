@@ -726,7 +726,7 @@ export function PaymentTab({
         <PrivateFilePreviewDialog
           open={Boolean(selectedFile)}
           path={
-            selectedFile.uuid ??
+            selectedFile.url ??
             null
           }
           fileName={

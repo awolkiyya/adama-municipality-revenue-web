@@ -18,20 +18,14 @@ const INITIAL_STATE: PrivateImageState = {
 };
 
 export function usePrivateImage(path?: string | null) {
-  const [state, setState] = useState<PrivateImageState>(INITIAL_STATE);
+  const [state, setState] =
+    useState<PrivateImageState>(INITIAL_STATE);
 
   useEffect(() => {
     if (!path) return;
 
     let active = true;
     let objectUrl: string | undefined;
-
-    setState({
-      path,
-      url: undefined,
-      loading: true,
-      error: false,
-    });
 
     fetchPrivateImage(path)
       .then((url) => {
@@ -71,16 +65,24 @@ export function usePrivateImage(path?: string | null) {
   }, [path]);
 
   const normalizedPath = path ?? null;
-  const isCurrentPath = state.path === normalizedPath;
+  const isCurrentPath =
+    state.path === normalizedPath;
 
   return {
-    url: normalizedPath && isCurrentPath ? state.url : undefined,
+    url:
+      normalizedPath && isCurrentPath
+        ? state.url
+        : undefined,
 
     loading:
       Boolean(normalizedPath) &&
       (!isCurrentPath || state.loading),
 
     error:
-      Boolean(normalizedPath && isCurrentPath && state.error),
+      Boolean(
+        normalizedPath &&
+        isCurrentPath &&
+        state.error
+      ),
   };
 }

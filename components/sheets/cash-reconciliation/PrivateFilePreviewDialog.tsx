@@ -62,6 +62,7 @@ function LoadingPanel() {
   return (
     <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 text-muted-foreground">
       <Loader2 className="size-6 animate-spin" />
+
       <p className="text-sm">Loading document...</p>
     </div>
   );
@@ -219,6 +220,7 @@ function PrivatePdfViewer({
           className="inline-flex shrink-0 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
         >
           Open in new tab
+
           <ExternalLink className="size-3" />
         </a>
       </div>
@@ -317,19 +319,19 @@ function PrivateFilePreviewDialogContent({
 
   const [failed, setFailed] = useState(false);
 
+  /**
+   * Fetch the authenticated PDF file.
+   *
+   * State is initialized when the keyed dialog mounts.
+   * The effect only updates state after the asynchronous request completes.
+   */
   useEffect(() => {
     if (!open || !path || !isPdf) {
-      setDocumentUrl(null);
-      setDocumentLoading(false);
       return;
     }
 
     let active = true;
     let objectUrl: string | null = null;
-
-    setDocumentLoading(true);
-    setFailed(false);
-    setDocumentUrl(null);
 
     fetchPrivateImage(path)
       .then((url) => {
@@ -619,6 +621,7 @@ function PrivateFilePreviewDialogContent({
                     rel="noopener noreferrer"
                   >
                     <ExternalLink className="mr-2 size-4" />
+
                     {isPdf ? "Open PDF" : "Open in new tab"}
                   </a>
                 </Button>

@@ -12,6 +12,11 @@ export type RevenueSource = "ASSESSMENT" | "DIRECT_COLLECTION";
 export type ModuleCategory = "Revenue" | "Operations" | "Administration";
 export type IconType = ComponentType<{ className?: string }>;
 
+/**
+ * Historical metric values used by dashboard sparklines.
+ */
+export type MetricTrendData = number[];
+
 export type RevenuePoint = {
   date: string;
   assessment: number;
@@ -73,7 +78,7 @@ export const systemStatistics: SystemStatistics = {
 };
 
 /* -------------------------------------------------------------------------- */
-/* Dashboard Periods                                                           */
+/* Dashboard Periods                                                          */
 /* -------------------------------------------------------------------------- */
 
 export const PERIODS: { key: Period; label: string }[] = [
@@ -119,6 +124,10 @@ export type RevenueTotals = {
   directTrendStatus: RevenueTrendStatus | null;
 };
 
+/* -------------------------------------------------------------------------- */
+/* Revenue Chart                                                              */
+/* -------------------------------------------------------------------------- */
+
 export type RevenueChartInterval = "day";
 
 export type RevenueChartPoint = {
@@ -134,6 +143,45 @@ export type RevenueChart = {
   interval: RevenueChartInterval;
   series: RevenueChartPoint[];
 };
+
+/* -------------------------------------------------------------------------- */
+/* Metric Card Trends                                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Derived from RevenueChart.series.
+ * These are frontend presentation values, not additional API fields.
+ */
+export type RevenueMetricTrends = {
+  combinedTrendData: MetricTrendData;
+  assessmentTrendData: MetricTrendData;
+  directTrendData: MetricTrendData;
+};
+
+/**
+ * Extract historical daily values for metric-card sparklines.
+ */
+export function getRevenueMetricTrends(
+  series: RevenueChartPoint[],
+): RevenueMetricTrends {
+  return {
+    combinedTrendData: series.map(
+      (point) => point.combined,
+    ),
+
+    assessmentTrendData: series.map(
+      (point) => point.assessment,
+    ),
+
+    directTrendData: series.map(
+      (point) => point.direct,
+    ),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Outstanding Revenue                                                        */
+/* -------------------------------------------------------------------------- */
 
 export type OutstandingRevenue = {
   amount: number;

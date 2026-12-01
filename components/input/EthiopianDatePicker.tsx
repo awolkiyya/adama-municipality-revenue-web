@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * EthiopianDatePicker — portable version
+ * EthiopianDatePicker — portable version (Afaan Oromoo)
  *
  * Drop this single file into any shadcn/ui + Tailwind project.
  * External requirements: react, lucide-react, and the shadcn
@@ -9,6 +9,10 @@
  *
  * Everything else (calendar math, formatting, labels) is built in,
  * and every app-specific piece can be replaced through props.
+ *
+ * Default language: Afaan Oromoo. Every visible and screen-reader text
+ * lives in `defaultLabels` and the month list, so another language can be
+ * used by passing `labels` and `calendar.monthNames`.
  */
 
 import {
@@ -46,7 +50,7 @@ import { cn } from "@/lib/utils";
 export interface EthDate {
   year: number;
   month: number; // 1..13
-  day: number; // 1..30 (or 1..5/6 in Pagume)
+  day: number; // 1..30 (or 1..5/6 in Qaammee)
 }
 
 export interface EthCalendarDay extends EthDate {
@@ -64,6 +68,24 @@ export interface CalendarAdapter {
   formatDate: (date: Date) => string;
 }
 
+/** Afaan Oromoo month names (default). Month 13 is Qaammee. */
+export const ORO_MONTH_NAMES = [
+  "Fuulbaana",
+  "Onkoloolessa",
+  "Sadaasa",
+  "Muddee",
+  "Amajjii",
+  "Guraandhala",
+  "Bitootessa",
+  "Ebla",
+  "Caamsaa",
+  "Waxabajjii",
+  "Adooleessa",
+  "Hagayya",
+  "Qaammee",
+] as const;
+
+/** Amharic month names, kept for projects that still want them. */
 export const ETH_MONTH_NAMES = [
   "መስከረም",
   "ጥቅምት",
@@ -115,7 +137,7 @@ const daysInEthMonth = (year: number, month: number) =>
   month < 13 ? 30 : year % 4 === 3 ? 6 : 5;
 
 export const defaultCalendar: CalendarAdapter = {
-  monthNames: ETH_MONTH_NAMES,
+  monthNames: ORO_MONTH_NAMES,
 
   toEthiopian(date) {
     const jdn = gregorianToJdn(date);
@@ -150,7 +172,7 @@ export const defaultCalendar: CalendarAdapter = {
 
   formatDate(date) {
     const e = defaultCalendar.toEthiopian(date);
-    return `${e.day} ${ETH_MONTH_NAMES[e.month - 1]} ${e.year}`;
+    return `${e.day} ${ORO_MONTH_NAMES[e.month - 1]} ${e.year}`;
   },
 };
 
@@ -167,27 +189,44 @@ export interface PickerLabels {
   now: string;
   done: string;
   timeHint: string;
+  /** Shown before the year, e.g. "Bara 2018". Leave empty for none. */
+  yearPrefix: string;
+  /** Shown after the year. Leave empty for none. */
   yearSuffix: string;
   previousMonth: string;
   nextMonth: string;
   chooseMonth: string;
   chooseYear: string;
+  /** Screen-reader text for the time arrows, e.g. "Dabali sa'aatii". */
+  increase: string;
+  decrease: string;
+  /** Morning / afternoon markers for the 12 hour clock. */
+  am: string;
+  pm: string;
+  /** Screen-reader name of the morning / afternoon switch. */
+  meridiem: string;
 }
 
 export const defaultLabels: PickerLabels = {
-  placeholder: "ቀን ይምረጡ",
-  search: "Search...",
-  time: "Time",
-  hour: "Hour",
-  minute: "Minute",
-  now: "Now",
-  done: "Done",
-  timeHint: "This time is applied to the date you pick.",
-  yearSuffix: "ዓ.ም",
-  previousMonth: "Previous month",
-  nextMonth: "Next month",
-  chooseMonth: "Choose month",
-  chooseYear: "Choose year",
+  placeholder: "Guyyaa filadhu",
+  search: "Barbaadi...",
+  time: "Yeroo",
+  hour: "Sa'aatii",
+  minute: "Daqiiqaa",
+  now: "Amma",
+  done: "Xumuri",
+  timeHint: "Yeroon kun guyyaa filattu irratti ida'ama.",
+  yearPrefix: "Bara",
+  yearSuffix: "",
+  previousMonth: "Ji'a darbe",
+  nextMonth: "Ji'a itti aanu",
+  chooseMonth: "Ji'a filadhu",
+  chooseYear: "Bara filadhu",
+  increase: "Dabali",
+  decrease: "Hir'isi",
+  am: "WD",
+  pm: "WB",
+  meridiem: "Waaree dura yookaan waaree booda",
 };
 
 // =====================================================
@@ -258,10 +297,11 @@ function formatTime(
   hour24: number,
   minute: number,
   format: "12h" | "24h",
+  meridiem: { am: string; pm: string },
 ) {
   if (format === "12h") {
     return `${hour24 % 12 || 12}:${pad(minute)} ${
-      hour24 < 12 ? "AM" : "PM"
+      hour24 < 12 ? meridiem.am : meridiem.pm
     }`;
   }
 
@@ -275,6 +315,8 @@ function formatTime(
 interface TimeFieldProps {
   id: string;
   label: string;
+  increaseLabel: string;
+  decreaseLabel: string;
   value: number;
   min: number;
   max: number;
@@ -288,6 +330,8 @@ interface TimeFieldProps {
 function TimeField({
   id,
   label,
+  increaseLabel,
+  decreaseLabel,
   value,
   min,
   max,
@@ -403,7 +447,7 @@ function TimeField({
             disabled={disabled}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => stepBy(1)}
-            aria-label={`Increase ${label.toLowerCase()}`}
+            aria-label={`${increaseLabel} ${label.toLowerCase()}`}
             className="flex flex-1 items-center justify-center rounded-tr-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none"
           >
             <ChevronUp className="h-3.5 w-3.5" />
@@ -415,7 +459,7 @@ function TimeField({
             disabled={disabled}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => stepBy(-1)}
-            aria-label={`Decrease ${label.toLowerCase()}`}
+            aria-label={`${decreaseLabel} ${label.toLowerCase()}`}
             className="flex flex-1 items-center justify-center rounded-br-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none"
           >
             <ChevronDownIcon className="h-3.5 w-3.5" />
@@ -469,8 +513,18 @@ export function EthiopianDatePicker({
     () => ({ ...defaultLabels, ...labelsProp }),
     [labelsProp],
   );
+  const meridiem = useMemo(
+    () => ({ am: labels.am, pm: labels.pm }),
+    [labels.am, labels.pm],
+  );
   const monthNames = calendar.monthNames;
   const placeholderText = placeholder ?? labels.placeholder;
+
+  // Year text such as "Bara 2018", skipping empty prefix / suffix
+  const yearText = (year: number) =>
+    [labels.yearPrefix, year, labels.yearSuffix]
+      .filter((part) => part !== "")
+      .join(" ");
 
   // ===================================================
   // CURRENT DATE
@@ -750,11 +804,26 @@ export function EthiopianDatePicker({
         h: now.getHours(),
         m: Math.min(59, nowMinute),
       },
-      { key: "morning", label: formatTime(9, 0, timeFormat), h: 9, m: 0 },
-      { key: "noon", label: formatTime(12, 0, timeFormat), h: 12, m: 0 },
-      { key: "evening", label: formatTime(17, 0, timeFormat), h: 17, m: 0 },
+      {
+        key: "morning",
+        label: formatTime(9, 0, timeFormat, meridiem),
+        h: 9,
+        m: 0,
+      },
+      {
+        key: "noon",
+        label: formatTime(12, 0, timeFormat, meridiem),
+        h: 12,
+        m: 0,
+      },
+      {
+        key: "evening",
+        label: formatTime(17, 0, timeFormat, meridiem),
+        h: 17,
+        m: 0,
+      },
     ];
-  }, [step, timeFormat, labels.now]);
+  }, [step, timeFormat, labels.now, meridiem]);
 
   // ===================================================
   // YEAR OPTIONS
@@ -789,8 +858,9 @@ export function EthiopianDatePicker({
       selected.getHours(),
       selected.getMinutes(),
       timeFormat,
+      meridiem,
     )}`;
-  }, [selected, showTime, timeFormat, calendar, formatValue]);
+  }, [selected, showTime, timeFormat, calendar, formatValue, meridiem]);
 
   // ===================================================
   // OPEN / CLOSE / KEYBOARD
@@ -973,7 +1043,7 @@ export function EthiopianDatePicker({
                   )}
                 >
                   <span className="tabular-nums">
-                    {calendarYear} {labels.yearSuffix}
+                    {yearText(calendarYear)}
                   </span>
 
                   <ChevronDownIcon
@@ -1149,7 +1219,7 @@ export function EthiopianDatePicker({
                         className="text-xs tabular-nums text-muted-foreground"
                         aria-live="polite"
                       >
-                        {formatTime(hour24, minute, timeFormat)}
+                        {formatTime(hour24, minute, timeFormat, meridiem)}
                       </span>
                     </div>
 
@@ -1157,6 +1227,8 @@ export function EthiopianDatePicker({
                       <TimeField
                         id={`${uid}-hour`}
                         label={labels.hour}
+                        increaseLabel={labels.increase}
+                        decreaseLabel={labels.decrease}
                         value={displayHour}
                         min={is12h ? 1 : 0}
                         max={is12h ? 12 : 23}
@@ -1175,6 +1247,8 @@ export function EthiopianDatePicker({
                       <TimeField
                         id={`${uid}-minute`}
                         label={labels.minute}
+                        increaseLabel={labels.increase}
+                        decreaseLabel={labels.decrease}
                         value={minute}
                         min={0}
                         max={59}
@@ -1187,11 +1261,11 @@ export function EthiopianDatePicker({
                       {is12h && (
                         <div
                           role="radiogroup"
-                          aria-label="AM or PM"
+                          aria-label={labels.meridiem}
                           className="flex h-10 shrink-0 overflow-hidden rounded-sm border"
                         >
-                          {(["AM", "PM"] as const).map((period) => {
-                            const active = (period === "PM") === isPM;
+                          {(["am", "pm"] as const).map((period) => {
+                            const active = (period === "pm") === isPM;
 
                             return (
                               <button
@@ -1200,7 +1274,7 @@ export function EthiopianDatePicker({
                                 role="radio"
                                 aria-checked={active}
                                 disabled={disabled}
-                                onClick={() => setPeriod(period === "PM")}
+                                onClick={() => setPeriod(period === "pm")}
                                 className={cn(
                                   "w-10 text-xs font-medium transition-colors",
                                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -1209,7 +1283,7 @@ export function EthiopianDatePicker({
                                     : "hover:bg-accent",
                                 )}
                               >
-                                {period}
+                                {labels[period]}
                               </button>
                             );
                           })}

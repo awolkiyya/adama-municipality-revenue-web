@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
@@ -14,7 +13,6 @@ import {
   Clock3,
   CircleDollarSign,
   FileCheck2,
-  FileText,
   Landmark,
   Layers3,
   LineChart as LineChartIcon,
@@ -30,6 +28,7 @@ import Can from "@/components/access/Can";
 import ProtectedRoute from "@/components/access/ProtectedRoute";
 
 import MetricCard from "@/components/dashboard/MetricCard";
+import OperationsPie from "@/components/chart/OperationsPie";
 
 import {
   PeriodSwitch,
@@ -77,6 +76,7 @@ import {
 import {
   type ChartType,
   type DashboardWorkQueueItem,
+  getRevenueMetricTrends,
 } from "@/types/dashboard";
 
 import UnpaidInvoicesDialog from "@/components/dialogs/UnpaidInvoicesDialog";
@@ -113,18 +113,13 @@ interface SystemStatGroupConfig {
   icon: LucideIcon;
 }
 
+// "operations" is not listed here: it is shown as a donut under the collections chart.
 const SYSTEM_STAT_GROUPS: SystemStatGroupConfig[] = [
   {
     key: "people",
     title: "People and accounts",
     description: "Registered users and taxpayer accounts.",
     icon: Users,
-  },
-  {
-    key: "operations",
-    title: "Revenue operations",
-    description: "Assessment and invoice records.",
-    icon: ClipboardList,
   },
   {
     key: "configuration",
@@ -191,7 +186,15 @@ const SYSTEM_STATS: SystemStat[] = [
   },
 ];
 
-const KPI_ICON = "bg-muted text-muted-foreground";
+// Text color only: the MetricCard shows a small icon with no background box.
+const KPI_ICON = "text-muted-foreground";
+
+// Slice colors for the Revenue operations donut (one per stat, in order).
+const OPERATION_COLORS = [
+  "text-sky-500",
+  "text-emerald-500",
+  "text-amber-500",
+];
 
 const DAYS_BY_PERIOD = {
   "7d": 7,
@@ -339,7 +342,7 @@ function SystemStatGroupSection({
         </div>
       </div>
 
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {stats.map((stat) => (
           <SystemStatCard
             key={stat.key}
@@ -358,8 +361,11 @@ function SystemRecords({
   statistics: Record<SystemStat["key"], number>;
 }) {
   return (
-    <section aria-labelledby="system-records-heading">
-      <Card>
+    <section
+      aria-labelledby="system-records-heading"
+      className="h-full"
+    >
+      <Card className="h-full">
         <CardHeader>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="space-y-1">
@@ -596,6 +602,32 @@ function AnalyticsDashboard() {
 
   const { totals } = revenue;
 
+  /* Revenue operations donut items (all-time record counts) */
+
+  const operationItems = SYSTEM_STATS.filter(
+    (stat) => stat.group === "operations",
+  ).map((stat, index) => ({
+    key: stat.key,
+    label: stat.label,
+    value: systemStatistics[stat.key],
+    icon: stat.icon,
+    colorClass:
+      OPERATION_COLORS[index % OPERATION_COLORS.length],
+  }));
+
+  /* --------------------------------------------------------
+     Historical data for metric-card sparklines
+
+     Reuse the existing API revenue chart series.
+     No additional API fields are required.
+  -------------------------------------------------------- */
+
+  const {
+    combinedTrendData,
+    assessmentTrendData,
+    directTrendData,
+  } = getRevenueMetricTrends(revenue.chart.series);
+
   return (
     <div className="space-y-8">
       {/* =====================================================
@@ -626,6 +658,8 @@ function AnalyticsDashboard() {
           />
         </div>
 
+        {/* Revenue KPI cards with historical sparklines */}
+
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard
             title="Total collections"
@@ -634,6 +668,7 @@ function AnalyticsDashboard() {
             icon={CircleDollarSign}
             iconClassName={KPI_ICON}
             trend={totals.combinedTrend}
+            trendData={combinedTrendData}
           />
 
           <MetricCard
@@ -643,6 +678,7 @@ function AnalyticsDashboard() {
             icon={FileCheck2}
             iconClassName={KPI_ICON}
             trend={totals.assessmentTrend}
+            trendData={assessmentTrendData}
           />
 
           <MetricCard
@@ -652,6 +688,7 @@ function AnalyticsDashboard() {
             icon={Banknote}
             iconClassName={KPI_ICON}
             trend={totals.directTrend}
+            trendData={directTrendData}
           />
 
           <MetricCard
@@ -665,14 +702,15 @@ function AnalyticsDashboard() {
       </section>
 
       {/* =====================================================
-          2. COLLECTIONS CHART + WORK QUEUE
+          2. COLLECTIONS CHART + REVENUE OPERATIONS
       ===================================================== */}
 
       <section
-        aria-label="Collections and work queue"
+        aria-label="Collections and revenue operations"
         className="grid min-w-0 gap-6 xl:grid-cols-3"
       >
         {/* Collections chart */}
+
         <Card className="min-w-0 xl:col-span-2">
           <CardHeading
             title="Collections over time"
@@ -731,8 +769,36 @@ function AnalyticsDashboard() {
           </CardFooter>
         </Card>
 
+        {/* Revenue operations */}
+
+        <Card className="h-full min-w-0">
+          <CardHeading
+            title="Revenue operations"
+            description="Assessment and invoice records."
+            action={
+              <span className="w-fit rounded-md border bg-muted/30 px-2 py-1 text-xs font-medium text-muted-foreground">
+                All time
+              </span>
+            }
+          />
+
+          <CardContent>
+            <OperationsPie items={operationItems} />
+          </CardContent>
+        </Card>
+      </section>
+
+      {/* =====================================================
+          3. WORK QUEUE + ALL-TIME SYSTEM RECORDS (one row)
+      ===================================================== */}
+
+      <section
+        aria-label="Work queue and system records"
+        className="grid min-w-0 gap-6 xl:grid-cols-3"
+      >
         {/* Work queue */}
-        <Card className="min-w-0">
+
+        <Card className="h-full min-w-0">
           <CardHeading
             title="Needs attention"
             description="Work waiting for review."
@@ -763,15 +829,15 @@ function AnalyticsDashboard() {
             )}
           </CardContent>
         </Card>
+
+        {/* All-time system records */}
+
+        <div className="min-w-0 xl:col-span-2">
+          <SystemRecords
+            statistics={systemStatistics}
+          />
+        </div>
       </section>
-
-      {/* =====================================================
-          3. ALL-TIME SYSTEM RECORDS
-      ===================================================== */}
-
-      <SystemRecords
-        statistics={systemStatistics}
-      />
     </div>
   );
 }
@@ -784,6 +850,7 @@ function DashboardContent() {
   return (
     <div className="mx-auto w-full max-w-7xl space-y-8 p-4 sm:p-6 lg:p-8">
       {/* Page header */}
+
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
@@ -797,6 +864,7 @@ function DashboardContent() {
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Unpaid invoices permission */}
+
           <Can
             resource="invoices"
             action="read"
@@ -805,6 +873,7 @@ function DashboardContent() {
           </Can>
 
           {/* Reports permission */}
+
           <Can
             resource="reports"
             action="view"
@@ -827,6 +896,7 @@ function DashboardContent() {
       </header>
 
       {/* Analytics permission */}
+
       <Can
         resource="analytics"
         action="view"
@@ -835,6 +905,7 @@ function DashboardContent() {
       </Can>
 
       {/* Quick access is independent of analytics permission */}
+
       <QuickAccess />
     </div>
   );

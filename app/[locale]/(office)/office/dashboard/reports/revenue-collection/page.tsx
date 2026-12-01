@@ -5,7 +5,6 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle,
   Banknote,
-  Building2,
   CalendarDays,
   Check,
   ExternalLink,
@@ -137,7 +136,6 @@ const STATUSES: Choice[] = [
   { value: "COMPLETED", label: "Completed" },
   { value: "PENDING", label: "Pending" },
   { value: "PROCESSING", label: "Processing" },
-  { value: "FAILED", label: "Failed" },
   { value: "REVERSED", label: "Reversed" },
   { value: "CANCELLED", label: "Cancelled" },
   { value: "EXPIRED", label: "Expired" },
@@ -1094,13 +1092,6 @@ export default function RevenueCollectionPage() {
       color: C.processing,
     },
     {
-      key: "failed",
-      label: "Failed",
-      amount: num(summary?.failed_amount),
-      count: num(summary?.failed_count),
-      color: C.discrepancy,
-    },
-    {
       key: "reversed",
       label: "Reversed",
       amount: num(summary?.reversed_amount),
@@ -1222,13 +1213,8 @@ export default function RevenueCollectionPage() {
 
   /* ------------------------------ Follow-up queue ------------------------- */
 
-  const followUpAmount =
-    num(summary?.pending_amount) +
-    num(summary?.failed_amount);
-
-  const followUpCount =
-    num(summary?.pending_count) +
-    num(summary?.failed_count);
+  const pendingAmount = num(summary?.pending_amount);
+  const pendingCount = num(summary?.pending_count);
 
   const attention = [
     {
@@ -1252,18 +1238,10 @@ export default function RevenueCollectionPage() {
     {
       key: "pending",
       title: "Pending payments",
-      amount: num(summary?.pending_amount),
-      count: num(summary?.pending_count),
+      amount: pendingAmount,
+      count: pendingCount,
       color: C.held,
       status: "PENDING",
-    },
-    {
-      key: "failed",
-      title: "Failed payments",
-      amount: num(summary?.failed_amount),
-      count: num(summary?.failed_count),
-      color: C.discrepancy,
-      status: "FAILED",
     },
   ].filter((item) => item.count > 0 || item.amount > 0);
 
@@ -1402,8 +1380,6 @@ export default function RevenueCollectionPage() {
         ["Pending count", summary?.pending_count ?? 0],
         ["Processing (ETB)", summary?.processing_amount ?? 0],
         ["Processing count", summary?.processing_count ?? 0],
-        ["Failed (ETB)", summary?.failed_amount ?? 0],
-        ["Failed count", summary?.failed_count ?? 0],
         ["Reversed (ETB)", summary?.reversed_amount ?? 0],
         ["Reversed count", summary?.reversed_count ?? 0],
         ["Cancelled count", summary?.cancelled_count ?? 0],
@@ -2318,21 +2294,21 @@ export default function RevenueCollectionPage() {
                 ))}
 
                 <div className="flex items-start gap-4 p-5">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600">
                     <AlertTriangle className="size-5" />
                   </div>
 
                   <div className="min-w-0">
                     <p className="text-sm text-muted-foreground">
-                      Pending and failed
+                      Pending payments
                     </p>
 
                     <p className="mt-1 break-words text-lg font-semibold tabular-nums">
-                      {money(followUpAmount, loc)}
+                      {money(pendingAmount, loc)}
                     </p>
 
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {int(followUpCount, loc)} payments requiring follow-up
+                      {int(pendingCount, loc)} payments awaiting completion
                     </p>
                   </div>
                 </div>

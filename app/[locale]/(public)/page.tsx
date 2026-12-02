@@ -353,7 +353,6 @@ function formatFileSize(bytes?: number | null): string {
 /* Mobile app release download                                                */
 /* -------------------------------------------------------------------------- */
 
-
 function resolveDownloadUrl(release: MobileAppRelease): string {
   const downloadUrl = release.download_url?.trim();
 
@@ -361,15 +360,19 @@ function resolveDownloadUrl(release: MobileAppRelease): string {
     return "";
   }
 
+  const isSafeHttpUrl = (url: URL): boolean => {
+    return (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      !url.username &&
+      !url.password
+    );
+  };
+
   try {
     // Preserve absolute URLs, including signed storage URLs.
     const parsedUrl = new URL(downloadUrl);
 
-    if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
-      return "";
-    }
-
-    return parsedUrl.toString();
+    return isSafeHttpUrl(parsedUrl) ? parsedUrl.toString() : "";
   } catch {
     // Resolve relative URLs against the configured API URL.
     if (!API_URL) {
@@ -380,20 +383,14 @@ function resolveDownloadUrl(release: MobileAppRelease): string {
       const baseUrl = `${API_URL.replace(/\/+$/, "")}/`;
       const resolvedUrl = new URL(downloadUrl, baseUrl);
 
-      if (
-        resolvedUrl.protocol !== "https:" &&
-        resolvedUrl.protocol !== "http:"
-      ) {
-        return "";
-      }
-
-      return resolvedUrl.toString();
+      return isSafeHttpUrl(resolvedUrl)
+        ? resolvedUrl.toString()
+        : "";
     } catch {
       return "";
     }
   }
 }
-
 
 interface MobileAppReleaseDownloadProps {
   appType: MobileAppType;
@@ -551,6 +548,11 @@ function LoadingSkeleton() {
 /* Main component                                                             */
 /* -------------------------------------------------------------------------- */
 
+
+/* -------------------------------------------------------------------------- */
+/* Main component                                                             */
+/* -------------------------------------------------------------------------- */
+
 export function MobileAppReleaseDownload({
   appType,
   appName,
@@ -561,24 +563,46 @@ export function MobileAppReleaseDownload({
   const { release, loading, error, notFound, retry } =
     useLatestMobileAppRelease(appType);
 
-  const downloadUrl = release ? resolveDownloadUrl(release) : "";
+  /*
+   * Published APK downloads are public resources.
+   *
+   * Use the API-provided download_url rather than constructing a
+   * private-file URL or fetching the APK through usePrivateFile.
+   */
+  const downloadUrl = release
+    ? resolveDownloadUrl(release)
+    : "";
 
   const canDownload = Boolean(
-    release?.is_downloadable && downloadUrl,
+    release &&
+      release.is_downloadable &&
+      downloadUrl &&
+      release.status?.toLowerCase() === "published",
   );
 
-  const showDetails =
-    !loading && !error && !notFound && Boolean(release);
+  const showDetails = Boolean(
+    !loading &&
+      !error &&
+      !notFound &&
+      release,
+  );
 
   return (
     <section
       aria-label={`${appName} download`}
+      aria-busy={loading}
       className="mx-auto w-full min-w-0 max-w-md overflow-hidden rounded-3xl border bg-card p-4 text-card-foreground shadow-sm sm:p-6"
     >
       <div className="space-y-5">
-        {/* App information */}
+        {/* ---------------------------------------------------------------- */}
+        {/* App information                                                  */}
+        {/* ---------------------------------------------------------------- */}
+
         <header className="flex min-w-0 items-center gap-3 sm:gap-4">
-          <AppIcon src={iconUrl} alt={`${appName} icon`} />
+          <AppIcon
+            src={iconUrl}
+            alt={`${appName} icon`}
+          />
 
           <div className="min-w-0 flex-1">
             <h3 className="truncate text-base font-bold leading-tight text-foreground sm:text-lg">
@@ -593,11 +617,17 @@ export function MobileAppReleaseDownload({
           </div>
         </header>
 
-        {/* Loading state */}
+        {/* ---------------------------------------------------------------- */}
+        {/* Loading state                                                    */}
+        {/* ---------------------------------------------------------------- */}
+
         {loading && <LoadingSkeleton />}
 
-        {/* No release available */}
-        {!loading && notFound && (
+        {/* ---------------------------------------------------------------- */}
+        {/* No published release                                             */}
+        {/* ---------------------------------------------------------------- */}
+
+        {!loading && !error && notFound && (
           <StatusPanel
             title="Coming soon"
             message={`No published release is available for ${appName} yet. Please check again later.`}
@@ -607,14 +637,20 @@ export function MobileAppReleaseDownload({
                 onClick={retry}
                 className={secondaryButton}
               >
-                <RefreshCw className="size-4" />
+                <RefreshCw
+                  aria-hidden="true"
+                  className="size-4"
+                />
                 Check again
               </button>
             }
           />
         )}
 
-        {/* API error */}
+        {/* ---------------------------------------------------------------- */}
+        {/* API error                                                        */}
+        {/* ---------------------------------------------------------------- */}
+
         {!loading && error && (
           <StatusPanel
             tone="error"
@@ -626,17 +662,24 @@ export function MobileAppReleaseDownload({
                 onClick={retry}
                 className={secondaryButton}
               >
-                <RefreshCw className="size-4" />
+                <RefreshCw
+                  aria-hidden="true"
+                  className="size-4"
+                />
                 Try again
               </button>
             }
           />
         )}
 
-        {/* Release information */}
+        {/* ---------------------------------------------------------------- */}
+        {/* Release information                                               */}
+        {/* ---------------------------------------------------------------- */}
+
         {showDetails && release && (
           <div className="space-y-4">
             {/* Release statistics */}
+
             <dl className="grid grid-cols-1 divide-y overflow-hidden rounded-2xl border bg-background min-[360px]:grid-cols-3 min-[360px]:divide-x min-[360px]:divide-y-0">
               <Stat
                 label="Version"
@@ -645,7 +688,9 @@ export function MobileAppReleaseDownload({
 
               <Stat
                 label="APK size"
-                value={formatFileSize(release.apk?.size_bytes)}
+                value={formatFileSize(
+                  release.apk?.size_bytes,
+                )}
               />
 
               <Stat
@@ -654,7 +699,23 @@ export function MobileAppReleaseDownload({
               />
             </dl>
 
+            {/* Release status */}
+
+            {release.is_latest && (
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2">
+                <CheckCircle2
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-emerald-600"
+                />
+
+                <p className="text-xs font-medium text-foreground">
+                  Latest available version
+                </p>
+              </div>
+            )}
+
             {/* Mandatory update notice */}
+
             {release.is_mandatory && (
               <div
                 role="note"
@@ -669,14 +730,17 @@ export function MobileAppReleaseDownload({
               </div>
             )}
 
-            {/* APK download */}
+            {/* ---------------------------------------------------------------- */}
+            {/* Public APK download                                              */}
+            {/* ---------------------------------------------------------------- */}
+
             {canDownload ? (
               <div className="space-y-2">
                 <a
                   href={downloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  download
                   aria-label={`Download ${appName} for ${platform}`}
+                  rel="noopener noreferrer"
                   className={`group flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 active:bg-primary/80 sm:min-h-14 sm:text-base ${focusRing}`}
                 >
                   <Download
@@ -695,13 +759,15 @@ export function MobileAppReleaseDownload({
                 </a>
 
                 {/* APK filename */}
+
                 {release.apk?.original_name && (
                   <p className="break-all text-center text-[11px] leading-4 text-muted-foreground sm:text-xs">
                     {release.apk.original_name}
                   </p>
                 )}
 
-                {/* Mobile download instructions */}
+                {/* Download instructions */}
+
                 <p className="text-center text-xs leading-5 text-muted-foreground">
                   Your browser will download the APK. After downloading,
                   open the file to install the application.
@@ -710,15 +776,25 @@ export function MobileAppReleaseDownload({
             ) : (
               <StatusPanel
                 title="Download unavailable"
-                message="This release can't be downloaded right now. Contact the system administrator if the problem continues."
+                message={
+                  release.is_downloadable
+                    ? "The download address is unavailable or invalid. Please try again later."
+                    : "This release is not currently available for download. Contact the system administrator if the problem continues."
+                }
               />
             )}
           </div>
         )}
 
-        {/* Security information */}
+        {/* ---------------------------------------------------------------- */}
+        {/* Security information                                             */}
+        {/* ---------------------------------------------------------------- */}
+
         <aside className="flex items-start gap-3 rounded-xl bg-muted/50 p-3">
-          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary sm:size-5" />
+          <ShieldCheck
+            aria-hidden="true"
+            className="mt-0.5 size-4 shrink-0 text-primary sm:size-5"
+          />
 
           <p className="min-w-0 break-words text-xs leading-5 text-muted-foreground">
             This is the official Adama Municipal Revenue Android app.

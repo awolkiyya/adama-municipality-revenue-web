@@ -1,11 +1,13 @@
+
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+
 import {
   ArrowUpRight,
   ExternalLink,
   FileText,
-  Loader2,
   ReceiptText,
 } from "lucide-react";
 
@@ -20,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 
 import { Fields, Panel, Empty } from "./ui";
 import { PaymentView } from "./payment/detail";
+
 import {
   fileMeta,
   initials,
@@ -27,10 +30,18 @@ import {
   money,
   providerName,
 } from "@/utils/helpers";
+
 import { formatEthiopianDate } from "@/lib/utils";
-import type { FileView, InvoiceView } from "@/types/payment/ui";
-import PrivateFilePreviewDialog from "./sheets/cash-reconciliation/PrivateFilePreviewDialog";
-import { useState } from "react";
+
+import type {
+  InvoiceView,
+} from "@/types/payment/ui";
+
+import type {
+  FileReference,
+} from "@/services/files/file.service";
+import FilePreviewDialog from "./files/FilePreviewDialog";
+
 
 /**
  * Format a date using the Ethiopian calendar.
@@ -84,7 +95,8 @@ export function OverviewTab({
     p.payer?.name ||
     "Name not available";
 
-  const hasReceipt = p.status === "COMPLETED" && Boolean(p.receipt);
+  const hasReceipt =
+    p.status === "COMPLETED" && Boolean(p.receipt);
 
   return (
     <div
@@ -100,7 +112,9 @@ export function OverviewTab({
             </span>
 
             <div className="min-w-0">
-              <p className="truncate font-semibold">{taxpayerName}</p>
+              <p className="truncate font-semibold">
+                {taxpayerName}
+              </p>
 
               {citizen?.citizen_uid && (
                 <p className="truncate font-mono text-xs text-muted-foreground">
@@ -430,27 +444,44 @@ export function InvoiceTab({
   );
 }
 
-
-// Keep your existing PaymentView, FileView and other helper imports.
-
-type PreviewableFile = FileView & {
-  uuid?: string;
-  mime_type?: string | null;
+/**
+ * Convert the API's transfer evidence object into the reusable
+ * FileReference format.
+ *
+ * The private file service uses UUID first and falls back to ID.
+ */
+function toFileReference(file: {
+  id: string;
+  uuid?: string | null;
   url?: string | null;
-};
+  original_name?: string | null;
+  mime_type?: string | null;
+  extension?: string | null;
+  size?: number | null;
+}): FileReference {
+  return {
+    id: file.id,
+    uuid: file.uuid ?? null,
+    url: file.url ?? null,
+    original_name: file.original_name ?? null,
+    mime_type: file.mime_type ?? null,
+    extension: file.extension ?? null,
+    size: file.size ?? null,
+  };
+}
 
 /**
  * Payment method details and transfer evidence.
+ *
+ * Transfer evidence is opened through the reusable FilePreviewDialog.
  */
 export function PaymentTab({
   p,
-  openFile,
 }: {
   p: PaymentView;
-  openFile?: (file: FileView) => Promise<unknown> | void;
 }) {
   const [selectedFile, setSelectedFile] =
-    useState<PreviewableFile | null>(null);
+    useState<FileReference | null>(null);
 
   const bank =
     p.payment_method === "BANK_TRANSFER"
@@ -494,28 +525,16 @@ export function PaymentTab({
     );
   };
 
-  const openPreview = (file: FileView) => {
-    const previewFile = file as PreviewableFile;
-
-    if (!previewFile.uuid && !previewFile.url) {
+  const openPreview = (file: FileReference) => {
+    if (!file.uuid && !file.id && !file.url) {
       return;
     }
 
-    setSelectedFile(previewFile);
+    setSelectedFile(file);
   };
 
   const closePreview = () => {
     setSelectedFile(null);
-  };
-
-  const handleDownload = () => {
-    if (!selectedFile) return;
-
-    // Keep the existing file-opening behavior as a fallback.
-    // The callback uses your authenticated file-opening service.
-    if (openFile) {
-      void openFile(selectedFile);
-    }
   };
 
   return (
@@ -668,15 +687,17 @@ export function PaymentTab({
           <Panel title="Transfer evidence">
             <ul className="space-y-2 pt-2">
               {files.map((file) => {
-                const previewFile = file as PreviewableFile;
+                const previewFile = toFileReference(file);
 
                 const canPreview = Boolean(
-                  previewFile.uuid || previewFile.url,
+                  previewFile.uuid ||
+                  previewFile.id ||
+                  previewFile.url,
                 );
 
                 return (
                   <li
-                    key={file.id}
+                    key={previewFile.uuid ?? previewFile.id}
                     className="flex items-center justify-between gap-3 rounded-lg border p-3"
                   >
                     <div className="flex min-w-0 items-center gap-3">
@@ -686,7 +707,7 @@ export function PaymentTab({
 
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">
-                          {file.original_name ||
+                          {previewFile.original_name ||
                             "Transfer evidence"}
                         </p>
 
@@ -701,7 +722,7 @@ export function PaymentTab({
                       size="sm"
                       variant="outline"
                       disabled={!canPreview}
-                      onClick={() => openPreview(file)}
+                      onClick={() => openPreview(previewFile)}
                     >
                       <ExternalLink className="mr-2 size-4" />
                       View
@@ -722,25 +743,24 @@ export function PaymentTab({
         )}
       </div>
 
-      {selectedFile && (
-       <PrivateFilePreviewDialog
-       open={Boolean(selectedFile)}
-       path={selectedFile.uuid ?? null}
-       fileName={selectedFile.original_name || "Transfer evidence"}
-       mimeType={selectedFile.mime_type}
-       onClose={closePreview}
-       onDownload={handleDownload}
-     />
-      )}
+      <FilePreviewDialog
+        open={Boolean(selectedFile)}
+        file={selectedFile}
+        onClose={closePreview}
+        title="Transfer evidence"
+      />
     </>
   );
 }
 
-
 /**
  * Payment activity timeline.
  */
-export function ActivityTab({ p }: { p: PaymentView }) {
+export function ActivityTab({
+  p,
+}: {
+  p: PaymentView;
+}) {
   type Event = {
     title: string;
     at?: string | Date | null;
@@ -756,7 +776,8 @@ export function ActivityTab({ p }: { p: PaymentView }) {
     {
       title: "Cash received",
       at: p.cash_details?.cash_received_at,
-      by: p.cash_details?.received_by_user?.name ??
+      by:
+        p.cash_details?.received_by_user?.name ??
         p.cash_details?.received_by,
     },
     {
@@ -790,7 +811,8 @@ export function ActivityTab({ p }: { p: PaymentView }) {
     })
     .sort(
       (a, b) =>
-        new Date(a.at!).getTime() - new Date(b.at!).getTime(),
+        new Date(a.at!).getTime() -
+        new Date(b.at!).getTime(),
     );
 
   return (

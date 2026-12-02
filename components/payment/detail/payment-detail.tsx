@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useRouter } from "next/navigation";
@@ -11,9 +12,6 @@ import {
   useCompleteCashPayment,
   usePayment,
 } from "@/hooks/payment/payment.hook";
-
-
-import { useOpenFile } from "@/hooks/use-open-file";
 
 import type {
   PaymentDetailPermissions,
@@ -99,12 +97,10 @@ export function PaymentDetail({
   const payment = response?.data as unknown as PaymentView | undefined;
 
   /* ---------------------------------------------------------------------- */
-  /* Mutations and file handling                                            */
+  /* Mutations                                                              */
   /* ---------------------------------------------------------------------- */
 
   const completeCash = useCompleteCashPayment();
-
-  const { openFile, isOpening } = useOpenFile();
 
   /* ---------------------------------------------------------------------- */
   /* Navigation                                                             */
@@ -221,8 +217,6 @@ export function PaymentDetail({
           ? null
           : errorMessage(completeCash.error)
       }
-      openFile={openFile}
-      isOpening={isOpening}
     />
   );
 }

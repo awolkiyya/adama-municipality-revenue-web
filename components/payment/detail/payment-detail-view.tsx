@@ -1,7 +1,9 @@
+
 "use client";
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
+
 import {
   ArrowLeft,
   CheckCircle2,
@@ -17,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+
 import {
   Tabs,
   TabsContent,
@@ -25,7 +28,6 @@ import {
 } from "@/components/ui/tabs";
 
 import type {
-  FileView,
   PaymentDetailPermissions,
   PaymentDetailRoutes,
   PaymentDetailTab,
@@ -33,7 +35,12 @@ import type {
   PaymentView,
 } from "@/types/payment/ui";
 
-import { CopyButton, Fact, StatusBadge, tabClass } from "../../ui";
+import {
+  CopyButton,
+  Fact,
+  StatusBadge,
+  tabClass,
+} from "../../ui";
 
 import {
   methodDescription,
@@ -61,6 +68,9 @@ export type PaymentSlot =
   | ReactNode
   | ((payment: PaymentView) => ReactNode);
 
+/**
+ * Payment detail view configuration.
+ */
 export type PaymentDetailViewProps = {
   /** Already-loaded payment. This component never fetches payment data. */
   payment: PaymentView;
@@ -81,10 +91,6 @@ export type PaymentDetailViewProps = {
   isCompleting?: boolean;
   completeError?: string | null;
 
-  /** Omit to hide the transfer-evidence View button. */
-  openFile?: (file: FileView) => Promise<unknown> | void;
-  isOpening?: (id: string) => boolean;
-
   /** Additional header actions. */
   headerActions?: PaymentSlot;
 
@@ -95,6 +101,9 @@ export type PaymentDetailViewProps = {
   extra?: PaymentSlot;
 };
 
+/**
+ * Safely format a date using the Ethiopian calendar.
+ */
 function safeEthiopianDate(
   value?: string | Date | null,
 ): string {
@@ -107,6 +116,15 @@ function safeEthiopianDate(
   return formatEthiopianDate(date.toISOString());
 }
 
+/**
+ * Payment detail view.
+ *
+ * This component receives an already-loaded payment.
+ * It does not fetch payment data or manage private-file previews.
+ *
+ * File preview and download are handled internally by PaymentTab
+ * through the reusable FilePreviewDialog and file service.
+ */
 export function PaymentDetailView({
   payment,
   routes = {},
@@ -119,14 +137,15 @@ export function PaymentDetailView({
   onCompleteCash,
   isCompleting = false,
   completeError,
-  openFile,
-  isOpening,
   headerActions,
   notice,
   extra,
 }: PaymentDetailViewProps) {
-  const [tab, setTab] = useState<PaymentDetailTab>(defaultTab);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [tab, setTab] =
+    useState<PaymentDetailTab>(defaultTab);
+
+  const [dialogOpen, setDialogOpen] =
+    useState(false);
 
   /**
    * Permission flags control UI visibility only.
@@ -140,11 +159,17 @@ export function PaymentDetailView({
   };
 
   const slot = (value?: PaymentSlot) =>
-    typeof value === "function" ? value(payment) : value;
+    typeof value === "function"
+      ? value(payment)
+      : value;
 
   const embedded = variant === "embedded";
+
   const currency = payment.currency || "ETB";
-  const failed = TERMINAL_FAILURES.includes(payment.status);
+
+  const failed = TERMINAL_FAILURES.includes(
+    payment.status,
+  );
 
   const paidOn = paymentDate(payment);
 
@@ -152,7 +177,9 @@ export function PaymentDetailView({
     ? safeEthiopianDate(String(paidOn))
     : "—";
 
-  const updatedLabel = safeEthiopianDate(payment.updated_at);
+  const updatedLabel = safeEthiopianDate(
+    payment.updated_at,
+  );
 
   /**
    * Cash completion is only available when:
@@ -167,7 +194,9 @@ export function PaymentDetailView({
     payment.payment_method === "CASH" &&
     payment.status === "PENDING";
 
-  const receiptPath = routes.receipt?.(payment.id);
+  const receiptPath = routes.receipt?.(
+    payment.id,
+  );
 
   const hasIssuedReceipt =
     payment.status === "COMPLETED" &&
@@ -178,10 +207,15 @@ export function PaymentDetailView({
     allow.printReceipt && hasIssuedReceipt;
 
   const invoiceHref =
-    allow.viewInvoice && payment.invoice && routes.invoice
+    allow.viewInvoice &&
+    payment.invoice &&
+    routes.invoice
       ? routes.invoice(payment.invoice.id)
       : undefined;
 
+  /**
+   * Available payment detail tabs.
+   */
   const tabs = [
     {
       id: "overview" as const,
@@ -199,7 +233,9 @@ export function PaymentDetailView({
       id: "invoice" as const,
       title: "Invoice",
       Icon: ReceiptText,
-      show: Boolean(payment.invoice) && allow.viewInvoice,
+      show:
+        Boolean(payment.invoice) &&
+        allow.viewInvoice,
       content: payment.invoice ? (
         <InvoiceTab
           invoice={payment.invoice}
@@ -213,11 +249,7 @@ export function PaymentDetailView({
       Icon: CreditCard,
       show: true,
       content: (
-        <PaymentTab
-          p={payment}
-          openFile={openFile}
-          // isOpening={isOpening}
-        />
+        <PaymentTab p={payment} />
       ),
     },
     {
@@ -225,21 +257,28 @@ export function PaymentDetailView({
       title: "Activity",
       Icon: History,
       show: allow.viewActivity,
-      content: <ActivityTab p={payment} />,
+      content: (
+        <ActivityTab p={payment} />
+      ),
     },
   ].filter((item) => item.show);
 
   /**
-   * Keep the active tab valid if permissions change while this view is open.
+   * Keep the active tab valid if permissions change while
+   * this view is open.
    */
-  const activeTab = tabs.some((item) => item.id === tab)
+  const activeTab = tabs.some(
+    (item) => item.id === tab,
+  )
     ? tab
     : "overview";
 
- 
-
+  /**
+   * Main payment detail content.
+   */
   const body = (
     <div className="space-y-6">
+
       {/* Header */}
       <header className="space-y-3">
         {onBack && !embedded && (
@@ -270,6 +309,8 @@ export function PaymentDetailView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+
+            {/* Refresh */}
             {onRefresh && (
               <Button
                 variant="outline"
@@ -280,15 +321,21 @@ export function PaymentDetailView({
               >
                 <RefreshCw
                   className={`size-4 ${
-                    isRefreshing ? "animate-spin" : ""
+                    isRefreshing
+                      ? "animate-spin"
+                      : ""
                   }`}
                 />
               </Button>
             )}
 
+            {/* Receipt actions */}
             {showReceiptActions && receiptPath && (
               <>
-                <Button variant="outline" asChild>
+                <Button
+                  variant="outline"
+                  asChild
+                >
                   <Link href={receiptPath}>
                     <FileText className="mr-2 size-4" />
                     View receipt
@@ -304,8 +351,10 @@ export function PaymentDetailView({
               </>
             )}
 
+            {/* Custom header actions */}
             {slot(headerActions)}
 
+            {/* Cash completion */}
             {canCompleteCash && (
               <Button
                 onClick={() => setDialogOpen(true)}
@@ -332,7 +381,10 @@ export function PaymentDetailView({
               </p>
 
               <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums">
-                {money(payment.amount, currency) ?? "—"}
+                {money(
+                  payment.amount,
+                  currency,
+                ) ?? "—"}
               </p>
 
               <p
@@ -356,7 +408,8 @@ export function PaymentDetailView({
               </Fact>
 
               <Fact title="Invoice">
-                {payment.invoice && allow.viewInvoice ? (
+                {payment.invoice &&
+                allow.viewInvoice ? (
                   invoiceHref ? (
                     <Link
                       href={invoiceHref}
@@ -376,6 +429,7 @@ export function PaymentDetailView({
 
           <Separator />
 
+          {/* Payment lifecycle */}
           <div className="bg-muted/30 px-4 py-5 sm:px-6">
             <Lifecycle p={payment} />
           </div>
@@ -392,21 +446,28 @@ export function PaymentDetailView({
       >
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <TabsList className="h-auto w-max min-w-full justify-start gap-1 rounded-none border-b bg-transparent p-0">
-            {tabs.map(({ id, title, Icon }) => (
-              <TabsTrigger
-                key={id}
-                value={id}
-                className={tabClass(activeTab === id)}
-              >
-                <Icon className="size-4" />
-                {title}
-              </TabsTrigger>
-            ))}
+            {tabs.map(
+              ({ id, title, Icon }) => (
+                <TabsTrigger
+                  key={id}
+                  value={id}
+                  className={tabClass(
+                    activeTab === id,
+                  )}
+                >
+                  <Icon className="size-4" />
+                  {title}
+                </TabsTrigger>
+              ),
+            )}
           </TabsList>
         </div>
 
         {tabs.map(({ id, content }) => (
-          <TabsContent key={id} value={id}>
+          <TabsContent
+            key={id}
+            value={id}
+          >
             {content}
           </TabsContent>
         ))}
@@ -420,6 +481,7 @@ export function PaymentDetailView({
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs text-muted-foreground">
           <span className="flex min-w-0 items-center gap-1">
             Payment ID
+
             <span className="break-all font-mono">
               {payment.id}
             </span>
@@ -430,23 +492,35 @@ export function PaymentDetailView({
             />
           </span>
 
-          <span>Updated {updatedLabel}</span>
+          <span>
+            Updated {updatedLabel}
+          </span>
         </footer>
       )}
 
       {/* Cash completion feedback */}
       {completeError && (
-        <p role="alert" className="text-sm text-destructive">
+        <p
+          role="alert"
+          className="text-sm text-destructive"
+        >
           {completeError}
         </p>
       )}
     </div>
   );
 
+  /**
+   * Embedded mode:
+   * No page-level background or container.
+   */
   if (embedded) {
     return body;
   }
 
+  /**
+   * Full page mode.
+   */
   return (
     <div className="min-h-screen bg-muted/30">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">

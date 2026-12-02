@@ -1,4 +1,3 @@
-
 import { api } from "@/lib/api";
 
 /*
@@ -27,9 +26,16 @@ export type PrivateFileResponse = {
 |--------------------------------------------------------------------------
 | Configuration
 |--------------------------------------------------------------------------
+|
+| Axios baseURL: /api
+| Next.js rewrite: /api/:path* -> API_HOST/api/v1/:path*
+|
+| Final Laravel endpoint:
+| /api/v1/private-file/{uuid}/url
+|
 */
 
-const PRIVATE_FILE_ENDPOINT = "/v1/private-file";
+const PRIVATE_FILE_ENDPOINT = "/private-file";
 
 /*
 |--------------------------------------------------------------------------
@@ -61,7 +67,7 @@ function getFilenameFromDisposition(
         decodeURIComponent(utf8Match[1].trim()),
       );
     } catch {
-      // Fall through to the regular filename.
+      // Fall through to regular filename.
     }
   }
 
@@ -146,12 +152,10 @@ async function getBlobErrorMessage(
         if (firstError) return firstError;
       }
     } catch {
-      // The response was not JSON.
+      // Response is not JSON.
     }
 
-    return text.length > 300
-      ? fallback
-      : text;
+    return text.length > 300 ? fallback : text;
   } catch {
     return fallback;
   }
@@ -170,13 +174,25 @@ async function parseFetchError(
 
 /*
 |--------------------------------------------------------------------------
+| Blob validation
+|--------------------------------------------------------------------------
+*/
+
+function isJsonResponse(blob: Blob): boolean {
+  return (
+    blob.type.includes("json") ||
+    blob.type.includes("text/html")
+  );
+}
+
+/*
+|--------------------------------------------------------------------------
 | Private file
 |--------------------------------------------------------------------------
 |
-| Uses the existing authenticated Axios client.
-|
-| Actual Laravel endpoint:
-| /api/v1/private-file/{uuid}/url
+| Uses the authenticated Axios client.
+| Authentication is handled by the existing Sanctum
+| session-cookie configuration.
 |
 */
 
@@ -191,30 +207,26 @@ export async function fetchPrivateFile(
     {
       responseType: "blob",
       signal,
+      headers: {
+        Accept: "application/octet-stream, application/json",
+      },
     },
   );
 
   const blob = response.data;
 
   if (!(blob instanceof Blob)) {
-    throw new Error(
-      "The server returned an invalid file.",
-    );
+    throw new Error("The server returned an invalid file.");
   }
 
-  if (blob.type.includes("json")) {
+  if (isJsonResponse(blob)) {
     throw new Error(
       await getBlobErrorMessage(
         blob,
-        "Unable to retrieve the file.",
+        "Unable to retrieve the private file.",
       ),
     );
   }
-
-  const mimeType =
-    blob.type ||
-    file.mime_type ||
-    "application/octet-stream";
 
   return {
     blob,
@@ -222,7 +234,10 @@ export async function fetchPrivateFile(
       file,
       response.headers["content-disposition"],
     ),
-    mimeType,
+    mimeType:
+      blob.type ||
+      file.mime_type ||
+      "application/octet-stream",
   };
 }
 
@@ -231,9 +246,10 @@ export async function fetchPrivateFile(
 | Public file
 |--------------------------------------------------------------------------
 |
-| Relative URLs are requested through the existing API client.
-| Absolute URLs are fetched directly without sending cross-origin
+| Absolute URLs are fetched directly without cross-origin
 | authentication credentials.
+|
+| Relative URLs use the existing API client.
 |
 */
 
@@ -245,22 +261,20 @@ export async function fetchPublicFile(
     throw new Error("Public file URL is missing.");
   }
 
-  let responseBlob: Blob;
+  let blob: Blob;
 
   if (/^https?:\/\//i.test(url)) {
     const response = await fetch(url, {
       method: "GET",
-      credentials: "same-origin",
+      credentials: "omit",
       signal,
     });
 
     if (!response.ok) {
-      throw new Error(
-        await parseFetchError(response),
-      );
+      throw new Error(await parseFetchError(response));
     }
 
-    responseBlob = await response.blob();
+    blob = await response.blob();
   } else {
     if (
       url.startsWith("//") ||
@@ -274,52 +288,37 @@ export async function fetchPublicFile(
       signal,
     });
 
-    responseBlob = response.data;
-
-    if (!(responseBlob instanceof Blob)) {
-      throw new Error(
-        "The server returned an invalid file.",
-      );
-    }
-
-    if (responseBlob.type.includes("json")) {
-      throw new Error(
-        await getBlobErrorMessage(
-          responseBlob,
-          "Unable to retrieve the file.",
-        ),
-      );
-    }
+    blob = response.data;
   }
 
-  if (!(responseBlob instanceof Blob)) {
+  if (!(blob instanceof Blob)) {
+    throw new Error("The server returned an invalid file.");
+  }
+
+  if (isJsonResponse(blob)) {
     throw new Error(
-      "The server returned an invalid file.",
+      await getBlobErrorMessage(
+        blob,
+        "Unable to retrieve the public file.",
+      ),
     );
   }
 
-  return responseBlob;
+  return blob;
 }
 
 /*
 |--------------------------------------------------------------------------
 | Unified file fetching
 |--------------------------------------------------------------------------
-|
-| Files with a URL are treated as public.
-| Files without a URL use the authenticated private endpoint.
-|
 */
 
 export async function fetchFile(
   file: FileReference,
   signal?: AbortSignal,
 ): Promise<PrivateFileResponse> {
-  if (file.url) {
-    const blob = await fetchPublicFile(
-      file.url,
-      signal,
-    );
+  if (file.url?.trim()) {
+    const blob = await fetchPublicFile(file.url, signal);
 
     return {
       blob,

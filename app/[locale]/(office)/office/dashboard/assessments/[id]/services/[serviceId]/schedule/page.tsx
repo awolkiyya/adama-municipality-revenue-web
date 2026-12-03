@@ -56,6 +56,7 @@ import type {
 import { useSelector } from "react-redux";
 import { RootState } from "@/lib/store/store";
 import { PermissionAction, UserPermission } from "@/types/user";
+import { cn } from "@/lib/utils";
 
 // ============================================================================
 // TYPES
@@ -1033,9 +1034,6 @@ function PaymentReviewSheet({
   );
 }
 
-// ============================================================================
-// TABLE ROW
-// ============================================================================
 
 function InstallmentRow({
   installment,
@@ -1048,13 +1046,37 @@ function InstallmentRow({
 }) {
   const selectable = isSelectable(installment);
 
+  const amountDue = Number(installment.amountDue) || 0;
+  const amountPaid = Number(installment.amountPaid) || 0;
+  const remainingAmount = Number(installment.remainingAmount) || 0;
+
+  const paymentProgress =
+    amountDue > 0
+      ? Math.min(100, Math.max(0, (amountPaid / amountDue) * 100))
+      : 0;
+
+  const isOverdue = installment.status === "OVERDUE";
+  const isPaid = remainingAmount <= 0;
+  const hasPayment = amountPaid > 0;
+
+  const invoiceNumber = installment.invoice?.invoiceNumber;
+
   return (
     <TableRow
       data-state={selected ? "selected" : undefined}
-      className={selectable ? "cursor-pointer" : undefined}
+      className={cn(
+        "group transition-colors",
+        selectable && "cursor-pointer",
+        selected && "bg-primary/5",
+        isOverdue && !selected && "bg-destructive/[0.025]",
+      )}
       onClick={selectable ? onToggle : undefined}
     >
-      <TableCell onClick={(event) => event.stopPropagation()}>
+      {/* Selection */}
+      <TableCell
+        className="w-10"
+        onClick={(event) => event.stopPropagation()}
+      >
         <Checkbox
           checked={selected}
           disabled={!selectable}
@@ -1063,49 +1085,131 @@ function InstallmentRow({
         />
       </TableCell>
 
+      {/* Installment */}
       <TableCell>
-        <span className="font-semibold">
-          {installment.installmentNumber}
+        <div className="flex items-center gap-2.5">
+          <div
+            className={cn(
+              "flex h-9 w-9 shrink-0 items-center justify-center",
+              "rounded-lg border text-sm font-bold",
+              isOverdue
+                ? "border-destructive/20 bg-destructive/10 text-destructive"
+                : "border-border bg-muted text-foreground"
+            )}
+          >
+            {String(installment.installmentNumber).padStart(2, "0")}
+          </div>
+
+          <div className="min-w-0">
+            <p className="font-semibold text-sm">
+              Installment {installment.installmentNumber}
+            </p>
+
+            {hasAppliedRule(installment) && (
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {installment.rulePercentage}% rule applied
+              </p>
+            )}
+          </div>
+        </div>
+      </TableCell>
+
+      {/* Due Date */}
+      <TableCell className="whitespace-nowrap">
+        <div className="flex flex-col gap-0.5">
+          <span
+            className={cn(
+              "text-sm font-medium",
+              isOverdue && "text-destructive"
+            )}
+          >
+            {formatDate(installment.dueDate)}
+          </span>
+
+          {isOverdue && (
+            <span className="flex items-center gap-1 text-[11px] font-medium text-destructive">
+              <AlertCircle className="h-3 w-3" />
+              Overdue
+            </span>
+          )}
+        </div>
+      </TableCell>
+
+      {/* Amount Due */}
+      <TableCell className="text-right whitespace-nowrap tabular-nums">
+        <span className="text-sm font-medium">
+          {formatCurrency(amountDue)}
+        </span>
+      </TableCell>
+
+      {/* Amount Paid + Progress */}
+      <TableCell className="text-right whitespace-nowrap">
+        <div className="flex flex-col items-end gap-1.5">
+          <span
+            className={cn(
+              "text-sm font-medium tabular-nums",
+              hasPayment
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-muted-foreground"
+            )}
+          >
+            {formatCurrency(amountPaid)}
+          </span>
+
+          {amountDue > 0 && (
+            <div className="flex items-center gap-1.5">
+              <div className="h-1 w-14 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  style={{ width: `${paymentProgress}%` }}
+                />
+              </div>
+
+              <span className="text-[10px] text-muted-foreground tabular-nums">
+                {Math.round(paymentProgress)}%
+              </span>
+            </div>
+          )}
+        </div>
+      </TableCell>
+
+      {/* Remaining Balance */}
+      <TableCell className="text-right whitespace-nowrap">
+        <span
+          className={cn(
+            "text-sm font-bold tabular-nums",
+            isPaid
+              ? "text-emerald-600 dark:text-emerald-400"
+              : isOverdue
+                ? "text-destructive"
+                : "text-foreground"
+          )}
+        >
+          {formatCurrency(remainingAmount)}
         </span>
 
-        {hasAppliedRule(installment) && (
-          <p className="mt-0.5 text-[11px] text-muted-foreground">
-            {installment.rulePercentage}% rule
+        {isPaid && (
+          <p className="mt-0.5 text-[10px] font-medium text-emerald-600">
+            Settled
           </p>
         )}
       </TableCell>
 
-      <TableCell className="whitespace-nowrap">
-        {formatDate(installment.dueDate)}
-      </TableCell>
-
-      <TableCell className="text-right tabular-nums">
-        {formatCurrency(installment.amountDue)}
-      </TableCell>
-
-      <TableCell
-        className={`text-right tabular-nums ${
-          installment.amountPaid > 0
-            ? ""
-            : "text-muted-foreground"
-        }`}
-      >
-        {formatCurrency(installment.amountPaid)}
-      </TableCell>
-
-      <TableCell className="text-right font-semibold tabular-nums">
-        {formatCurrency(installment.remainingAmount)}
-      </TableCell>
-
+      {/* Status and Invoice */}
       <TableCell>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex min-w-[120px] flex-col items-start gap-1.5">
           <StatusBadge status={installment.status} />
 
           {installment.isInvoiced && (
-            <Badge variant="outline" className="font-normal">
-              {installment.invoice?.invoiceNumber
-                ? `Invoice ${installment.invoice.invoiceNumber}`
-                : "Invoiced"}
+            <Badge
+              variant="outline"
+              className="max-w-full gap-1 text-[10px] font-normal"
+            >
+              <FileText className="h-3 w-3 shrink-0" />
+
+              <span className="truncate">
+                {invoiceNumber || "Invoiced"}
+              </span>
             </Badge>
           )}
         </div>
@@ -1113,6 +1217,7 @@ function InstallmentRow({
     </TableRow>
   );
 }
+
 
 // ============================================================================
 // EMPTY STATE

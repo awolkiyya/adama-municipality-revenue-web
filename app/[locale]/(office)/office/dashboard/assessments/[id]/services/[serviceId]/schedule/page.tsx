@@ -17,16 +17,34 @@ import {
   X,
 } from "lucide-react";
 
-import { useCallback, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import {
+  useCallback,
+  useMemo,
+  useState,
+} from "react";
+
+import {
+  useParams,
+  useRouter,
+} from "next/navigation";
+
+import { useSelector } from "react-redux";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+} from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
+
 import {
   Table,
   TableBody,
@@ -35,6 +53,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+
 import {
   Sheet,
   SheetContent,
@@ -53,10 +72,18 @@ import type {
   PaymentSchedule,
   PaymentScheduleStatus,
 } from "@/types/payment-schedule/payment-schedule";
-import { useSelector } from "react-redux";
-import { RootState } from "@/lib/store/store";
-import { PermissionAction, UserPermission } from "@/types/user";
-import { cn, formatEthiopianDate } from "@/lib/utils";
+
+import type { RootState } from "@/lib/store/store";
+
+import {
+  PermissionAction,
+  UserPermission,
+} from "@/types/user";
+
+import {
+  cn,
+  formatEthiopianDate,
+} from "@/lib/utils";
 
 // ============================================================================
 // TYPES
@@ -69,7 +96,10 @@ type StatusFilter =
   | "paid"
   | "overdue";
 
-type InvoiceState = "idle" | "submitting" | "confirmed";
+type InvoiceState =
+  | "idle"
+  | "submitting"
+  | "confirmed";
 
 type InvoiceSummary = {
   id: string;
@@ -107,11 +137,29 @@ type ConfirmedInvoiceSummary = {
   count: number;
 };
 
+type ApiInvoice = {
+  id?: string;
+  invoiceNumber?: string;
+  invoice_number?: string;
+  status?: string;
+};
+
+type ApiResponse = {
+  data?: {
+    invoice?: ApiInvoice;
+    data?: {
+      invoice?: ApiInvoice;
+    };
+  };
+  invoice?: ApiInvoice;
+};
+
 // ============================================================================
 // CONSTANTS
 // ============================================================================
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+
 const DEFAULT_PAGE_SIZE = 10;
 
 const SELECTABLE_STATUSES: PaymentScheduleStatus[] = [
@@ -124,11 +172,22 @@ const SELECTABLE_STATUSES: PaymentScheduleStatus[] = [
 // FORMATTERS
 // ============================================================================
 
+/**
+ * Financial amounts are stored with DECIMAL(18,4) precision.
+ *
+ * Display up to four decimal places so small outstanding
+ * balances such as 0.0019 ETB are not hidden by rounding.
+ *
+ * Example:
+ * 4404.7600 -> ETB 4,404.76
+ * 4404.7619 -> ETB 4,404.7619
+ * 0.0019    -> ETB 0.0019
+ */
 const currencyFormatter = new Intl.NumberFormat("en-ET", {
   style: "currency",
   currency: "ETB",
   minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
+  maximumFractionDigits: 4,
 });
 
 const dateFormatter = new Intl.DateTimeFormat("en-GB", {
@@ -137,14 +196,23 @@ const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
-const formatCurrency = (value: number) =>
-  currencyFormatter.format(Number.isFinite(value) ? value : 0);
+const formatCurrency = (value: number): string => {
+  return currencyFormatter.format(
+    Number.isFinite(value) ? value : 0,
+  );
+};
 
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
+function formatDate(
+  value: string | null | undefined,
+): string {
+  if (!value) {
+    return "—";
+  }
 
   const date = new Date(
-    value.length === 10 ? `${value}T00:00:00` : value,
+    value.length === 10
+      ? `${value}T00:00:00`
+      : value,
   );
 
   return Number.isNaN(date.getTime())
@@ -153,8 +221,19 @@ function formatDate(value: string | null | undefined): string {
 }
 
 function toNumber(value: unknown): number {
+  if (
+    value === null ||
+    value === undefined ||
+    value === ""
+  ) {
+    return 0;
+  }
+
   const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
+
+  return Number.isFinite(parsed)
+    ? parsed
+    : 0;
 }
 
 // ============================================================================
@@ -165,25 +244,33 @@ const STATUS_BADGE_CONFIG: Record<
   PaymentScheduleStatus,
   {
     label: string;
-    variant: "default" | "secondary" | "destructive" | "outline";
+    variant:
+      | "default"
+      | "secondary"
+      | "destructive"
+      | "outline";
   }
 > = {
   PENDING: {
     label: "Pending",
     variant: "secondary",
   },
+
   PARTIALLY_PAID: {
     label: "Partially paid",
     variant: "secondary",
   },
+
   PAID: {
     label: "Paid",
     variant: "default",
   },
+
   OVERDUE: {
     label: "Overdue",
     variant: "destructive",
   },
+
   CANCELLED: {
     label: "Cancelled",
     variant: "outline",
@@ -198,7 +285,10 @@ function StatusBadge({
   const config = STATUS_BADGE_CONFIG[status];
 
   return (
-    <Badge variant={config.variant} className="font-normal">
+    <Badge
+      variant={config.variant}
+      className="font-normal"
+    >
       {config.label}
     </Badge>
   );
@@ -208,20 +298,28 @@ function StatusBadge({
 // NORMALIZATION
 // ============================================================================
 
-function normalizeInvoice(raw: unknown): InvoiceSummary | null {
+function normalizeInvoice(
+  raw: unknown,
+): InvoiceSummary | null {
   if (!raw || typeof raw !== "object") {
     return null;
   }
 
   const value = raw as Record<string, unknown>;
 
-  const id = value.id != null ? String(value.id) : "";
+  const id =
+    value.id != null
+      ? String(value.id)
+      : "";
 
   const invoiceNumber =
-    value.invoiceNumber ?? value.invoice_number;
+    value.invoiceNumber ??
+    value.invoice_number;
 
   const status =
-    value.status != null ? String(value.status) : null;
+    value.status != null
+      ? String(value.status)
+      : null;
 
   if (!id && !invoiceNumber) {
     return null;
@@ -229,8 +327,12 @@ function normalizeInvoice(raw: unknown): InvoiceSummary | null {
 
   return {
     id,
+
     invoiceNumber:
-      invoiceNumber != null ? String(invoiceNumber) : null,
+      invoiceNumber != null
+        ? String(invoiceNumber)
+        : null,
+
     status,
   };
 }
@@ -240,10 +342,31 @@ function normalizeInstallment(
 ): Installment {
   const invoice = normalizeInvoice(raw.invoice);
 
+  const amountDue = toNumber(raw.amountDue);
+
+  const amountPaid = toNumber(raw.amountPaid);
+
+  /*
+   * The API is authoritative for remainingAmount.
+   *
+   * Do not calculate amountDue - amountPaid here.
+   * The backend owns financial calculations and rounding.
+   */
+  const remainingAmount = Math.max(
+    0,
+    toNumber(raw.remainingAmount),
+  );
+
   return {
     id: String(raw.id),
-    assessmentServiceId: String(raw.assessmentServiceId),
-    installmentNumber: Number(raw.installmentNumber),
+
+    assessmentServiceId: String(
+      raw.assessmentServiceId,
+    ),
+
+    installmentNumber: Number(
+      raw.installmentNumber,
+    ),
 
     rulePercentage:
       raw.rulePercentage != null
@@ -252,15 +375,11 @@ function normalizeInstallment(
 
     dueDate: raw.dueDate ?? null,
 
-    amountDue: toNumber(raw.amountDue),
+    amountDue,
 
-    amountPaid: toNumber(raw.amountPaid),
+    amountPaid,
 
-    // Backend is authoritative. Never recompute this value.
-    remainingAmount: Math.max(
-      toNumber(raw.remainingAmount),
-      0,
-    ),
+    remainingAmount,
 
     status: raw.status,
 
@@ -269,7 +388,8 @@ function normalizeInstallment(
     notes: raw.notes ?? null,
 
     isInvoiced: Boolean(
-      invoice?.id || invoice?.invoiceNumber,
+      invoice?.id ||
+      invoice?.invoiceNumber,
     ),
 
     invoice,
@@ -286,6 +406,7 @@ function normalizeScheduleContext(
           serviceName: string;
           revenueCode: string;
         };
+
         schedules: PaymentSchedule[];
       }
     | undefined,
@@ -297,46 +418,173 @@ function normalizeScheduleContext(
   const service = data.assessmentService;
 
   return {
-    assessmentId: String(service.assessmentId),
-    assessmentServiceId: String(service.id),
-    serviceId: String(service.serviceId),
-    revenueCode: String(service.revenueCode ?? ""),
-    serviceName: String(service.serviceName ?? ""),
+    assessmentId: String(
+      service.assessmentId,
+    ),
+
+    assessmentServiceId: String(
+      service.id,
+    ),
+
+    serviceId: String(
+      service.serviceId,
+    ),
+
+    revenueCode: String(
+      service.revenueCode ?? "",
+    ),
+
+    serviceName: String(
+      service.serviceName ?? "",
+    ),
 
     installments: Array.isArray(data.schedules)
       ? data.schedules
           .map(normalizeInstallment)
           .sort(
             (a, b) =>
-              a.installmentNumber - b.installmentNumber,
+              a.installmentNumber -
+              b.installmentNumber,
           )
       : [],
   };
 }
 
 // ============================================================================
+// API RESPONSE HELPERS
+// ============================================================================
+
+function extractInvoice(
+  response: unknown,
+): ApiInvoice | null {
+  if (!response || typeof response !== "object") {
+    return null;
+  }
+
+  const value = response as ApiResponse;
+
+  return (
+    value.data?.invoice ??
+    value.data?.data?.invoice ??
+    value.invoice ??
+    null
+  );
+}
+
+function extractErrorMessage(
+  error: unknown,
+): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+
+  if (!error || typeof error !== "object") {
+    return "The server could not create the invoice.";
+  }
+
+  const value = error as Record<string, unknown>;
+
+  if (typeof value.message === "string") {
+    return value.message;
+  }
+
+  if (typeof value.error === "string") {
+    return value.error;
+  }
+
+  const response = value.response;
+
+  if (response && typeof response === "object") {
+    const responseValue =
+      response as Record<string, unknown>;
+
+    const responseData = responseValue.data;
+
+    if (
+      responseData &&
+      typeof responseData === "object"
+    ) {
+      const data =
+        responseData as Record<string, unknown>;
+
+      if (typeof data.message === "string") {
+        return data.message;
+      }
+
+      if (typeof data.error === "string") {
+        return data.error;
+      }
+
+      const nestedErrors = data.errors;
+
+      if (
+        nestedErrors &&
+        typeof nestedErrors === "object"
+      ) {
+        const errors =
+          nestedErrors as Record<string, unknown>;
+
+        const firstError = Object.values(errors)
+          .flatMap((item) =>
+            Array.isArray(item) ? item : [item],
+          )
+          .find(
+            (item) => typeof item === "string",
+          );
+
+        if (typeof firstError === "string") {
+          return firstError;
+        }
+      }
+    }
+  }
+
+  return "The server could not create the invoice.";
+}
+
+// ============================================================================
 // HELPERS
 // ============================================================================
 
-const isSelectable = (installment: Installment) =>
-  SELECTABLE_STATUSES.includes(installment.status) &&
-  !installment.isInvoiced &&
-  installment.remainingAmount > 0;
+const isSelectable = (
+  installment: Installment,
+): boolean => {
+  return (
+    SELECTABLE_STATUSES.includes(
+      installment.status,
+    ) &&
+    !installment.isInvoiced &&
+    installment.remainingAmount > 0
+  );
+};
 
-const isFirstInstallment = (installment: Installment) =>
-  installment.installmentNumber === 1;
+const isFirstInstallment = (
+  installment: Installment,
+): boolean => {
+  return installment.installmentNumber === 1;
+};
 
-const hasAppliedRule = (installment: Installment) =>
-  isFirstInstallment(installment) &&
-  installment.rulePercentage !== null;
+const hasAppliedRule = (
+  installment: Installment,
+): boolean => {
+  return (
+    isFirstInstallment(installment) &&
+    installment.rulePercentage !== null
+  );
+};
 
 // ============================================================================
 // SUMMARY
 // ============================================================================
 
-function useScheduleSummary(installments: Installment[]) {
+function useScheduleSummary(
+  installments: Installment[],
+) {
   return useMemo(() => {
-    const counts: Record<PaymentScheduleStatus, number> = {
+    const counts: Record<
+      PaymentScheduleStatus,
+      number
+    > = {
       PENDING: 0,
       PARTIALLY_PAID: 0,
       PAID: 0,
@@ -352,24 +600,33 @@ function useScheduleSummary(installments: Installment[]) {
       counts[installment.status] += 1;
 
       totalDue += installment.amountDue;
+
       totalPaid += installment.amountPaid;
-      totalRemaining += installment.remainingAmount;
+
+      totalRemaining +=
+        installment.remainingAmount;
     }
 
     const progress =
       totalDue > 0
         ? Math.min(
             100,
-            Math.round((totalPaid / totalDue) * 100),
+            Math.max(
+              0,
+              (totalPaid / totalDue) * 100,
+            ),
           )
         : 0;
 
     const first =
       installments.find(
-        (i) => i.installmentNumber === 1,
+        (installment) =>
+          installment.installmentNumber === 1,
       ) ?? null;
 
-    const last = installments.reduce<Installment | null>(
+    const last = installments.reduce<
+      Installment | null
+    >(
       (latest, installment) =>
         !latest ||
         installment.installmentNumber >
@@ -381,15 +638,28 @@ function useScheduleSummary(installments: Installment[]) {
 
     return {
       installmentCount: installments.length,
+
       paidCount: counts.PAID,
+
       pendingCount: counts.PENDING,
-      partiallyPaidCount: counts.PARTIALLY_PAID,
+
+      partiallyPaidCount:
+        counts.PARTIALLY_PAID,
+
       overdueCount: counts.OVERDUE,
+
+      cancelledCount: counts.CANCELLED,
+
       totalDue,
+
       totalPaid,
+
       totalRemaining,
-      progress,
+
+      progress: Math.round(progress),
+
       firstDueDate: first?.dueDate ?? null,
+
       finalDueDate: last?.dueDate ?? null,
     };
   }, [installments]);
@@ -402,7 +672,8 @@ function useScheduleSummary(installments: Installment[]) {
 function useInstallmentFilters(
   installments: Installment[],
 ) {
-  const [search, setSearchState] = useState("");
+  const [search, setSearchState] =
+    useState("");
 
   const [statusFilter, setStatusFilterState] =
     useState<StatusFilter>("all");
@@ -417,43 +688,67 @@ function useInstallmentFilters(
 
     return installments.filter((installment) => {
       const invoiceNumber =
-        installment.invoice?.invoiceNumber?.toLowerCase() ?? "";
+        installment.invoice?.invoiceNumber
+          ?.toLowerCase() ?? "";
 
       const dueDate =
         installment.dueDate?.toLowerCase() ?? "";
 
       const matchesSearch =
         !query ||
-        String(installment.installmentNumber).includes(query) ||
+        String(
+          installment.installmentNumber,
+        ).includes(query) ||
         dueDate.includes(query) ||
-        installment.status.toLowerCase().includes(query) ||
+        installment.status
+          .toLowerCase()
+          .includes(query) ||
         invoiceNumber.includes(query);
 
       const matchesStatus =
         statusFilter === "all" ||
-        installment.status.toLowerCase() === statusFilter;
+        installment.status.toLowerCase() ===
+          statusFilter;
 
       return matchesSearch && matchesStatus;
     });
-  }, [installments, search, statusFilter]);
+  }, [
+    installments,
+    search,
+    statusFilter,
+  ]);
 
   const totalPages = Math.max(
     1,
     Math.ceil(filtered.length / pageSize),
   );
 
-  const currentPage = Math.min(page, totalPages);
+  const currentPage = Math.min(
+    page,
+    totalPages,
+  );
 
   const paginated = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
+    const start =
+      (currentPage - 1) * pageSize;
 
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, currentPage, pageSize]);
+    return filtered.slice(
+      start,
+      start + pageSize,
+    );
+  }, [
+    filtered,
+    currentPage,
+    pageSize,
+  ]);
 
-  const setSearch = useCallback((value: string) => {
-    setSearchState(value);
-    setPage(1);
-  }, []);
+  const setSearch = useCallback(
+    (value: string) => {
+      setSearchState(value);
+      setPage(1);
+    },
+    [],
+  );
 
   const setStatusFilter = useCallback(
     (value: StatusFilter) => {
@@ -463,22 +758,30 @@ function useInstallmentFilters(
     [],
   );
 
-  const setPageSize = useCallback((value: number) => {
-    setPageSizeState(value);
-    setPage(1);
-  }, []);
+  const setPageSize = useCallback(
+    (value: number) => {
+      setPageSizeState(value);
+      setPage(1);
+    },
+    [],
+  );
 
   return {
     search,
     setSearch,
+
     statusFilter,
     setStatusFilter,
+
     pageSize,
     setPageSize,
+
     filtered,
     paginated,
+
     currentPage,
     totalPages,
+
     setPage,
   };
 }
@@ -507,46 +810,43 @@ function useInstallmentSelection(
   );
 
   /*
-   * Build a signature from the current selectable state.
+   * The selection is tied to the backend schedule snapshot.
    *
-   * If a backend refresh changes installment status,
-   * invoicing state, or remaining balance, the old
-   * selection is automatically invalidated.
-   *
-   * This avoids synchronizing React state inside an effect.
+   * A refresh that changes installment status, invoice
+   * linkage, or remaining balance invalidates old selections.
    */
   const scheduleKey = useMemo(
     () =>
       installments
-        .map(
-          (installment) =>
-            [
-              installment.id,
-              installment.status,
-              installment.isInvoiced,
-              installment.remainingAmount,
-            ].join(":"),
+        .map((installment) =>
+          [
+            installment.id,
+            installment.status,
+            installment.isInvoiced,
+            installment.remainingAmount,
+          ].join(":"),
         )
         .join("|"),
     [installments],
   );
 
-  /*
-   * Only expose selections belonging to the current
-   * backend schedule snapshot.
-   */
   const selectedIds = useMemo(() => {
-    if (selectionState.scheduleKey !== scheduleKey) {
+    if (
+      selectionState.scheduleKey !==
+      scheduleKey
+    ) {
       return new Set<string>();
     }
 
     const validIds = new Set(
-      selectable.map((installment) => installment.id),
+      selectable.map(
+        (installment) => installment.id,
+      ),
     );
 
     return new Set(
-      [...selectionState.ids].filter((id) =>
-        validIds.has(id),
+      [...selectionState.ids].filter(
+        (id) => validIds.has(id),
       ),
     );
   }, [
@@ -560,14 +860,24 @@ function useInstallmentSelection(
       installments.filter((installment) =>
         selectedIds.has(installment.id),
       ),
-    [installments, selectedIds],
+    [
+      installments,
+      selectedIds,
+    ],
   );
 
-  // Preview only. The backend revalidates everything.
-  const selectedAmount = selectedInstallments.reduce(
-    (total, installment) =>
-      total + installment.remainingAmount,
-    0,
+  /*
+   * This is only a client-side preview.
+   * The server recalculates the actual invoice amount.
+   */
+  const selectedAmount = useMemo(
+    () =>
+      selectedInstallments.reduce(
+        (total, installment) =>
+          total + installment.remainingAmount,
+        0,
+      ),
+    [selectedInstallments],
   );
 
   const toggle = useCallback(
@@ -599,6 +909,12 @@ function useInstallmentSelection(
 
   const setMany = useCallback(
     (ids: string[], add: boolean) => {
+      const validIds = new Set(
+        selectable.map(
+          (installment) => installment.id,
+        ),
+      );
+
       setSelectionState((current) => {
         const next =
           current.scheduleKey === scheduleKey
@@ -606,6 +922,10 @@ function useInstallmentSelection(
             : new Set<string>();
 
         for (const id of ids) {
+          if (!validIds.has(id)) {
+            continue;
+          }
+
           if (add) {
             next.add(id);
           } else {
@@ -619,31 +939,48 @@ function useInstallmentSelection(
         };
       });
     },
-    [scheduleKey],
+    [
+      scheduleKey,
+      selectable,
+    ],
   );
 
   const selectNext = useCallback(
     (count: number) => {
       setSelectionState({
         scheduleKey,
+
         ids: new Set(
           selectable
             .slice(0, count)
-            .map((installment) => installment.id),
+            .map(
+              (installment) =>
+                installment.id,
+            ),
         ),
       });
     },
-    [selectable, scheduleKey],
+    [
+      selectable,
+      scheduleKey,
+    ],
   );
 
   const selectAll = useCallback(() => {
     setSelectionState({
       scheduleKey,
+
       ids: new Set(
-        selectable.map((installment) => installment.id),
+        selectable.map(
+          (installment) =>
+            installment.id,
+        ),
       ),
     });
-  }, [selectable, scheduleKey]);
+  }, [
+    selectable,
+    scheduleKey,
+  ]);
 
   const clear = useCallback(() => {
     setSelectionState({
@@ -654,14 +991,24 @@ function useInstallmentSelection(
 
   return {
     selectedIds,
+
     selectedInstallments,
+
     selectedAmount,
-    selectedCount: selectedInstallments.length,
+
+    selectedCount:
+      selectedInstallments.length,
+
     selectable,
+
     toggle,
+
     setMany,
+
     selectNext,
+
     selectAll,
+
     clear,
   };
 }
@@ -695,7 +1042,10 @@ function Stat({
       </p>
 
       <p
-        className={`mt-1 text-2xl font-semibold tracking-tight ${toneClass}`}
+        className={cn(
+          "mt-1 text-2xl font-semibold tracking-tight",
+          toneClass,
+        )}
       >
         {value}
       </p>
@@ -743,12 +1093,13 @@ function SelectionBar({
 
         <div>
           <p className="text-sm font-medium">
-            {count} installment{count !== 1 ? "s" : ""} selected
+            {count} installment
+            {count !== 1 ? "s" : ""} selected
           </p>
 
           <p className="text-xs text-muted-foreground">
             Total to invoice:{" "}
-            <span className="font-semibold text-foreground">
+            <span className="font-semibold text-foreground tabular-nums">
               {formatCurrency(totalAmount)}
             </span>
           </p>
@@ -781,7 +1132,8 @@ function ReviewLineItem({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <p className="text-sm font-medium">
-            Installment {installment.installmentNumber}
+            Installment{" "}
+            {installment.installmentNumber}
           </p>
 
           {hasAppliedRule(installment) && (
@@ -808,8 +1160,10 @@ function ReviewLineItem({
         </p>
       </div>
 
-      <p className="shrink-0 text-sm font-semibold">
-        {formatCurrency(installment.remainingAmount)}
+      <p className="shrink-0 text-sm font-semibold tabular-nums">
+        {formatCurrency(
+          installment.remainingAmount,
+        )}
       </p>
 
       <Button
@@ -857,9 +1211,14 @@ function PaymentReviewSheet({
   onConfirm: () => void;
   onDone: () => void;
 }) {
-  const isSubmitting = invoiceState === "submitting";
-  const isConfirmed = invoiceState === "confirmed";
-  const isEmpty = installments.length === 0;
+  const isSubmitting =
+    invoiceState === "submitting";
+
+  const isConfirmed =
+    invoiceState === "confirmed";
+
+  const isEmpty =
+    installments.length === 0;
 
   const confirmedAmount =
     confirmedSummary?.amount ?? totalAmount;
@@ -868,7 +1227,10 @@ function PaymentReviewSheet({
     confirmedSummary?.count ?? installments.length;
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+    >
       <SheetContent
         side="right"
         className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
@@ -890,7 +1252,7 @@ function PaymentReviewSheet({
                 </SheetDescription>
               </div>
 
-              <p className="text-3xl font-semibold tracking-tight">
+              <p className="text-3xl font-semibold tracking-tight tabular-nums">
                 {formatCurrency(confirmedAmount)}
               </p>
 
@@ -932,7 +1294,10 @@ function PaymentReviewSheet({
             </div>
 
             <SheetFooter className="border-t px-6 py-4">
-              <Button className="w-full" onClick={onDone}>
+              <Button
+                className="w-full"
+                onClick={onDone}
+              >
                 Done
               </Button>
             </SheetFooter>
@@ -940,7 +1305,9 @@ function PaymentReviewSheet({
         ) : (
           <>
             <SheetHeader className="border-b px-6 py-5 text-left">
-              <SheetTitle>Review invoice</SheetTitle>
+              <SheetTitle>
+                Review invoice
+              </SheetTitle>
 
               <SheetDescription>
                 Check the installments below, then create the invoice.
@@ -962,14 +1329,18 @@ function PaymentReviewSheet({
                 </div>
               ) : (
                 <div className="divide-y">
-                  {installments.map((installment) => (
-                    <ReviewLineItem
-                      key={installment.id}
-                      installment={installment}
-                      disabled={isSubmitting}
-                      onRemove={() => onRemove(installment)}
-                    />
-                  ))}
+                  {installments.map(
+                    (installment) => (
+                      <ReviewLineItem
+                        key={installment.id}
+                        installment={installment}
+                        disabled={isSubmitting}
+                        onRemove={() =>
+                          onRemove(installment)
+                        }
+                      />
+                    ),
+                  )}
                 </div>
               )}
             </div>
@@ -1000,7 +1371,7 @@ function PaymentReviewSheet({
                     Invoice total
                   </span>
 
-                  <span className="text-lg font-semibold">
+                  <span className="text-lg font-semibold tabular-nums">
                     {formatCurrency(totalAmount)}
                   </span>
                 </div>
@@ -1022,8 +1393,7 @@ function PaymentReviewSheet({
                 </Button>
 
                 <p className="text-center text-xs text-muted-foreground">
-                  The final amount is confirmed by the server when the invoice
-                  is created.
+                  The final amount is confirmed by the server when the invoice is created.
                 </p>
               </SheetFooter>
             )}
@@ -1034,6 +1404,9 @@ function PaymentReviewSheet({
   );
 }
 
+// ============================================================================
+// INSTALLMENT ROW
+// ============================================================================
 
 function InstallmentRow({
   installment,
@@ -1044,38 +1417,66 @@ function InstallmentRow({
   selected: boolean;
   onToggle: () => void;
 }) {
-  const selectable = isSelectable(installment);
+  const selectable =
+    isSelectable(installment);
 
-  const amountDue = Number(installment.amountDue) || 0;
-  const amountPaid = Number(installment.amountPaid) || 0;
-  const remainingAmount = Number(installment.remainingAmount) || 0;
+  const amountDue =
+    installment.amountDue;
+
+  const amountPaid =
+    installment.amountPaid;
+
+  const remainingAmount =
+    installment.remainingAmount;
 
   const paymentProgress =
     amountDue > 0
-      ? Math.min(100, Math.max(0, (amountPaid / amountDue) * 100))
+      ? Math.min(
+          100,
+          Math.max(
+            0,
+            (amountPaid / amountDue) * 100,
+          ),
+        )
       : 0;
 
-  const isOverdue = installment.status === "OVERDUE";
-  const isPaid = remainingAmount <= 0;
-  const hasPayment = amountPaid > 0;
+  const isOverdue =
+    installment.status === "OVERDUE";
 
-  const invoiceNumber = installment.invoice?.invoiceNumber;
+  const isPaid =
+    installment.status === "PAID" ||
+    remainingAmount <= 0;
+
+  const hasPayment =
+    amountPaid > 0;
+
+  const invoiceNumber =
+    installment.invoice?.invoiceNumber;
 
   return (
     <TableRow
-      data-state={selected ? "selected" : undefined}
+      data-state={
+        selected ? "selected" : undefined
+      }
       className={cn(
         "group transition-colors",
         selectable && "cursor-pointer",
         selected && "bg-primary/5",
-        isOverdue && !selected && "bg-destructive/[0.025]",
+        isOverdue &&
+          !selected &&
+          "bg-destructive/[0.025]",
       )}
-      onClick={selectable ? onToggle : undefined}
+      onClick={
+        selectable ? onToggle : undefined
+      }
     >
       {/* Selection */}
+
       <TableCell
         className="w-10"
-        onClick={(event) => event.stopPropagation()}
+        onClick={(event) =>
+          event.stopPropagation()
+        }
       >
         <Checkbox
           checked={selected}
@@ -1086,6 +1487,7 @@ function InstallmentRow({
       </TableCell>
 
       {/* Installment */}
+
       <TableCell>
         <div className="flex items-center gap-2.5">
           <div
@@ -1094,15 +1496,18 @@ function InstallmentRow({
               "rounded-lg border text-sm font-bold",
               isOverdue
                 ? "border-destructive/20 bg-destructive/10 text-destructive"
-                : "border-border bg-muted text-foreground"
+                : "border-border bg-muted text-foreground",
             )}
           >
-            {String(installment.installmentNumber).padStart(2, "0")}
+            {String(
+              installment.installmentNumber,
+            ).padStart(2, "0")}
           </div>
 
           <div className="min-w-0">
-            <p className="font-semibold text-sm">
-              Installment {installment.installmentNumber}
+            <p className="text-sm font-semibold">
+              Installment{" "}
+              {installment.installmentNumber}
             </p>
 
             {hasAppliedRule(installment) && (
@@ -1115,18 +1520,21 @@ function InstallmentRow({
       </TableCell>
 
       {/* Due Date */}
+
       <TableCell className="whitespace-nowrap">
         <div className="flex flex-col gap-0.5">
           <span
             className={cn(
               "text-sm font-medium",
-              isOverdue && "text-destructive"
+              isOverdue && "text-destructive",
             )}
           >
-        {installment.dueDate
-          ? formatEthiopianDate(installment.dueDate)
-          : "No due date"} 
-        </span>
+            {installment.dueDate
+              ? formatEthiopianDate(
+                  installment.dueDate,
+                )
+              : "No due date"}
+          </span>
 
           {isOverdue && (
             <span className="flex items-center gap-1 text-[11px] font-medium text-destructive">
@@ -1138,21 +1546,23 @@ function InstallmentRow({
       </TableCell>
 
       {/* Amount Due */}
-      <TableCell className="text-right whitespace-nowrap tabular-nums">
+
+      <TableCell className="whitespace-nowrap text-right tabular-nums">
         <span className="text-sm font-medium">
           {formatCurrency(amountDue)}
         </span>
       </TableCell>
 
       {/* Amount Paid + Progress */}
-      <TableCell className="text-right whitespace-nowrap">
+
+      <TableCell className="whitespace-nowrap text-right">
         <div className="flex flex-col items-end gap-1.5">
           <span
             className={cn(
               "text-sm font-medium tabular-nums",
               hasPayment
                 ? "text-emerald-600 dark:text-emerald-400"
-                : "text-muted-foreground"
+                : "text-muted-foreground",
             )}
           >
             {formatCurrency(amountPaid)}
@@ -1163,11 +1573,13 @@ function InstallmentRow({
               <div className="h-1 w-14 overflow-hidden rounded-full bg-muted">
                 <div
                   className="h-full rounded-full bg-emerald-500 transition-all"
-                  style={{ width: `${paymentProgress}%` }}
+                  style={{
+                    width: `${paymentProgress}%`,
+                  }}
                 />
               </div>
 
-              <span className="text-[10px] text-muted-foreground tabular-nums">
+              <span className="text-[10px] tabular-nums text-muted-foreground">
                 {Math.round(paymentProgress)}%
               </span>
             </div>
@@ -1176,7 +1588,8 @@ function InstallmentRow({
       </TableCell>
 
       {/* Remaining Balance */}
-      <TableCell className="text-right whitespace-nowrap">
+
+      <TableCell className="whitespace-nowrap text-right">
         <span
           className={cn(
             "text-sm font-bold tabular-nums",
@@ -1184,7 +1597,7 @@ function InstallmentRow({
               ? "text-emerald-600 dark:text-emerald-400"
               : isOverdue
                 ? "text-destructive"
-                : "text-foreground"
+                : "text-foreground",
           )}
         >
           {formatCurrency(remainingAmount)}
@@ -1198,9 +1611,12 @@ function InstallmentRow({
       </TableCell>
 
       {/* Status and Invoice */}
+
       <TableCell>
         <div className="flex min-w-[120px] flex-col items-start gap-1.5">
-          <StatusBadge status={installment.status} />
+          <StatusBadge
+            status={installment.status}
+          />
 
           {installment.isInvoiced && (
             <Badge
@@ -1220,7 +1636,6 @@ function InstallmentRow({
   );
 }
 
-
 // ============================================================================
 // EMPTY STATE
 // ============================================================================
@@ -1234,7 +1649,10 @@ function EmptyState({
 }) {
   return (
     <TableRow>
-      <TableCell colSpan={7} className="h-44 text-center">
+      <TableCell
+        colSpan={7}
+        className="h-44 text-center"
+      >
         <div className="flex flex-col items-center justify-center gap-2">
           <CalendarClock className="size-8 text-muted-foreground/40" />
 
@@ -1303,19 +1721,27 @@ function PaginationBar({
           <select
             value={pageSize}
             onChange={(event) =>
-              onPageSizeChange(Number(event.target.value))
+              onPageSizeChange(
+                Number(event.target.value),
+              )
             }
             className="h-8 rounded-md border bg-background px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {PAGE_SIZE_OPTIONS.map((size) => (
-              <option key={size} value={size}>
+              <option
+                key={size}
+                value={size}
+              >
                 {size}
               </option>
             ))}
           </select>
         </label>
 
-        <p className="text-sm text-muted-foreground" aria-live="polite">
+        <p
+          className="text-sm text-muted-foreground"
+          aria-live="polite"
+        >
           {rangeStart}–{rangeEnd} of {totalResults}
         </p>
       </div>
@@ -1325,7 +1751,9 @@ function PaginationBar({
           variant="outline"
           size="sm"
           disabled={currentPage <= 1}
-          onClick={() => onPageChange(currentPage - 1)}
+          onClick={() =>
+            onPageChange(currentPage - 1)
+          }
         >
           <ChevronLeft className="mr-1 size-4" />
           Previous
@@ -1339,7 +1767,9 @@ function PaginationBar({
           variant="outline"
           size="sm"
           disabled={currentPage >= totalPages}
-          onClick={() => onPageChange(currentPage + 1)}
+          onClick={() =>
+            onPageChange(currentPage + 1)
+          }
         >
           Next
           <ChevronRight className="ml-1 size-4" />
@@ -1396,33 +1826,16 @@ function ScheduleErrorState({
           </p>
         </div>
 
-        <Button variant="outline" onClick={onRetry}>
+        <Button
+          variant="outline"
+          onClick={onRetry}
+        >
           <RefreshCw className="mr-2 size-4" />
           {retryLabel}
         </Button>
       </CardContent>
     </Card>
   );
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-
-  if (error && typeof error === "object") {
-    const value = error as Record<string, unknown>;
-
-    if (typeof value.message === "string") {
-      return value.message;
-    }
-
-    if (typeof value.error === "string") {
-      return value.error;
-    }
-  }
-
-  return "The server could not create the invoice.";
 }
 
 // ============================================================================
@@ -1437,20 +1850,23 @@ export default function PaymentScheduleManagementPage() {
 
   const router = useRouter();
 
-  // Route: /assessments/[id]/services/[serviceId]/schedule
+  // Route:
+  // /assessments/[id]/services/[serviceId]/schedule
 
   const assessmentId = Array.isArray(params.id)
     ? params.id[0] ?? ""
     : params.id ?? "";
 
-  const assessmentServiceId = Array.isArray(params.serviceId)
+  const assessmentServiceId = Array.isArray(
+    params.serviceId,
+  )
     ? params.serviceId[0] ?? ""
     : params.serviceId ?? "";
 
   const hasValidRoute = Boolean(
-    assessmentId && assessmentServiceId,
+    assessmentId &&
+    assessmentServiceId,
   );
-
 
   // ------------------------------------------------------------------------
   // USER PERMISSIONS
@@ -1460,23 +1876,22 @@ export default function PaymentScheduleManagementPage() {
     (state: RootState) => state.auth.user,
   );
 
-  const permissions = user?.permissions ?? [];
+  const permissions =
+    user?.permissions ?? [];
 
-  const hasPermission = (
-    resource: string,
-    action: PermissionAction,
-  ): boolean => {
-    return permissions.some(
+  const canCreateLeaseAmendment =
+    permissions.some(
       (permission: UserPermission) =>
-        permission.resource === resource &&
-        permission.actions.includes(action),
+        permission.resource ===
+          "lease_amendments" &&
+        permission.actions.includes(
+          "create" as PermissionAction,
+        ),
     );
-  };
 
-  const canCreateLeaseAmendment = hasPermission(
-    "lease_amendments",
-    "create",
-  );
+  // ------------------------------------------------------------------------
+  // DATA
+  // ------------------------------------------------------------------------
 
   const {
     data: scheduleData,
@@ -1485,227 +1900,335 @@ export default function PaymentScheduleManagementPage() {
     isError,
     error,
     refetch,
-  } = usePaymentSchedule(assessmentServiceId);
+  } = usePaymentSchedule(
+    assessmentServiceId,
+  );
 
-  const createInvoice = useCreateInvoiceFromPaymentSchedules();
+  const createInvoice =
+    useCreateInvoiceFromPaymentSchedules();
 
   const schedule = useMemo(
-    () => normalizeScheduleContext(scheduleData),
+    () =>
+      normalizeScheduleContext(scheduleData),
     [scheduleData],
   );
 
   const routeMismatch = Boolean(
     schedule?.assessmentServiceId &&
-      schedule.assessmentServiceId !== assessmentServiceId,
+    schedule.assessmentServiceId !==
+      assessmentServiceId,
   );
 
   const assessmentMismatch = Boolean(
     schedule?.assessmentId &&
-      schedule.assessmentId !== assessmentId,
+    schedule.assessmentId !== assessmentId,
   );
 
-  const installments = schedule?.installments ?? [];
+  const installments =
+    schedule?.installments ?? [];
 
-  const summary = useScheduleSummary(installments);
+  const summary =
+    useScheduleSummary(installments);
 
-  const filters = useInstallmentFilters(installments);
+  const filters =
+    useInstallmentFilters(installments);
 
-  const selection = useInstallmentSelection(installments);
+  const selection =
+    useInstallmentSelection(installments);
 
   // ------------------------------------------------------------------------
-  // Invoice flow state
+  // INVOICE FLOW STATE
   // ------------------------------------------------------------------------
 
-  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] =
+    useState(false);
 
   const [invoiceState, setInvoiceState] =
     useState<InvoiceState>("idle");
 
-  const [invoiceReference, setInvoiceReference] =
-    useState<string | null>(null);
+  const [
+    invoiceReference,
+    setInvoiceReference,
+  ] = useState<string | null>(null);
 
-  const [invoiceStatus, setInvoiceStatus] =
-    useState<string | null>(null);
+  const [
+    invoiceStatus,
+    setInvoiceStatus,
+  ] = useState<string | null>(null);
 
-  const [invoiceError, setInvoiceError] =
-    useState<string | null>(null);
+  const [
+    invoiceError,
+    setInvoiceError,
+  ] = useState<string | null>(null);
 
-  const [confirmedSummary, setConfirmedSummary] =
-    useState<ConfirmedInvoiceSummary | null>(null);
+  const [
+    confirmedSummary,
+    setConfirmedSummary,
+  ] = useState<ConfirmedInvoiceSummary | null>(
+    null,
+  );
 
   // ------------------------------------------------------------------------
-  // Current-page select all
+  // CURRENT PAGE SELECT ALL
   // ------------------------------------------------------------------------
 
   const currentPageSelectable =
     filters.paginated.filter(isSelectable);
 
   const currentPageSelectedCount =
-    currentPageSelectable.filter((installment) =>
-      selection.selectedIds.has(installment.id),
+    currentPageSelectable.filter(
+      (installment) =>
+        selection.selectedIds.has(
+          installment.id,
+        ),
     ).length;
 
   const allCurrentPageSelected =
     currentPageSelectable.length > 0 &&
-    currentPageSelectedCount === currentPageSelectable.length;
+    currentPageSelectedCount ===
+      currentPageSelectable.length;
 
   const somePageSelected =
     currentPageSelectedCount > 0 &&
     !allCurrentPageSelected;
 
-  const toggleCurrentPage = useCallback(() => {
-    selection.setMany(
-      currentPageSelectable.map(
-        (installment) => installment.id,
-      ),
-      !allCurrentPageSelected,
-    );
-  }, [
-    currentPageSelectable,
-    allCurrentPageSelected,
-    selection.setMany,
-  ]);
-
-  // ------------------------------------------------------------------------
-  // Invoice actions
-  // ------------------------------------------------------------------------
-
-  const resetInvoiceState = useCallback(() => {
-    setInvoiceReference(null);
-    setInvoiceStatus(null);
-    setInvoiceError(null);
-    setConfirmedSummary(null);
-    setInvoiceState("idle");
-  }, []);
-
-  const openReview = useCallback(() => {
-    if (selection.selectedCount === 0) {
-      return;
-    }
-
-    resetInvoiceState();
-    setReviewOpen(true);
-  }, [
-    selection.selectedCount,
-    resetInvoiceState,
-  ]);
-
-  const handleConfirmInvoice = useCallback(async () => {
-    if (
-      !schedule ||
-      selection.selectedCount === 0 ||
-      createInvoice.isPending
-    ) {
-      return;
-    }
-
-    const paymentScheduleIds =
-      selection.selectedInstallments.map(
-        (installment) => installment.id,
+  const toggleCurrentPage = useCallback(
+    () => {
+      selection.setMany(
+        currentPageSelectable.map(
+          (installment) =>
+            installment.id,
+        ),
+        !allCurrentPageSelected,
       );
-
-    setConfirmedSummary({
-      amount: selection.selectedAmount,
-      count: selection.selectedCount,
-    });
-
-    setInvoiceState("submitting");
-    setInvoiceError(null);
-
-    try {
-      // Only identifiers are submitted.
-      // The server owns all amounts and calculations.
-      const response = await createInvoice.mutateAsync({
-        assessmentServiceId,
-        paymentScheduleIds,
-      });
-
-      const invoice = response.data.invoice;
-
-      setInvoiceReference(
-        invoice.invoiceNumber ?? invoice.id ?? "Created",
-      );
-
-      setInvoiceStatus(invoice.status ?? null);
-
-      await refetch();
-
-      setInvoiceState("confirmed");
-    } catch (err) {
-      console.error(
-        "Failed to create invoice from payment schedules",
-        {
-          assessmentServiceId,
-          paymentScheduleIds,
-          err,
-        },
-      );
-
-      setInvoiceState("idle");
-
-      setInvoiceError(extractErrorMessage(err));
-    }
-  }, [
-    schedule,
-    selection.selectedCount,
-    selection.selectedAmount,
-    selection.selectedInstallments,
-    assessmentServiceId,
-    createInvoice,
-    refetch,
-  ]);
-
-  const handleReviewOpenChange = useCallback(
-    (open: boolean) => {
-      setReviewOpen(open);
-
-      if (!open && invoiceState === "confirmed") {
-        selection.clear();
-        resetInvoiceState();
-      }
     },
     [
-      invoiceState,
-      selection.clear,
+      currentPageSelectable,
+      allCurrentPageSelected,
+      selection.setMany,
+    ],
+  );
+
+  // ------------------------------------------------------------------------
+  // INVOICE ACTIONS
+  // ------------------------------------------------------------------------
+
+  const resetInvoiceState = useCallback(
+    () => {
+      setInvoiceReference(null);
+      setInvoiceStatus(null);
+      setInvoiceError(null);
+      setConfirmedSummary(null);
+      setInvoiceState("idle");
+    },
+    [],
+  );
+
+  const openReview = useCallback(
+    () => {
+      if (
+        selection.selectedCount === 0 ||
+        createInvoice.isPending
+      ) {
+        return;
+      }
+
+      resetInvoiceState();
+      setReviewOpen(true);
+    },
+    [
+      selection.selectedCount,
+      createInvoice.isPending,
       resetInvoiceState,
     ],
   );
 
-  const handleDoneReview = useCallback(() => {
-    setReviewOpen(false);
-    selection.clear();
-    resetInvoiceState();
-  }, [
-    selection.clear,
-    resetInvoiceState,
-  ]);
+  const handleConfirmInvoice =
+    useCallback(async () => {
+      if (
+        !schedule ||
+        selection.selectedCount === 0 ||
+        createInvoice.isPending
+      ) {
+        return;
+      }
+
+      /*
+       * Revalidate the selected IDs against the current
+       * schedule snapshot before sending the request.
+       */
+      const selectedInstallments =
+        selection.selectedInstallments.filter(
+          isSelectable,
+        );
+
+      const paymentScheduleIds =
+        selectedInstallments.map(
+          (installment) =>
+            installment.id,
+        );
+
+      if (paymentScheduleIds.length === 0) {
+        setInvoiceError(
+          "The selected installments are no longer available for invoicing. Refresh the schedule and try again.",
+        );
+
+        return;
+      }
+
+      setConfirmedSummary({
+        amount: selectedInstallments.reduce(
+          (total, installment) =>
+            total +
+            installment.remainingAmount,
+          0,
+        ),
+
+        count: selectedInstallments.length,
+      });
+
+      setInvoiceState("submitting");
+
+      setInvoiceError(null);
+
+      try {
+        /*
+         * Only identifiers are submitted.
+         *
+         * The backend owns:
+         * - installment validation
+         * - remaining balance calculations
+         * - invoice item amounts
+         * - invoice totals
+         * - invoice issuance
+         */
+        const response =
+          await createInvoice.mutateAsync({
+            assessmentServiceId,
+            paymentScheduleIds,
+          });
+
+        const invoice =
+          extractInvoice(response);
+
+        if (!invoice) {
+          throw new Error(
+            "The invoice request completed, but the server response did not contain invoice details. Refresh the schedule before retrying.",
+          );
+        }
+
+        setInvoiceReference(
+          invoice.invoiceNumber ??
+            invoice.invoice_number ??
+            invoice.id ??
+            "Created",
+        );
+
+        setInvoiceStatus(
+          invoice.status ?? null,
+        );
+
+        /*
+         * Refresh the backend schedule so newly invoiced
+         * installments are removed from the selectable set.
+         */
+        await refetch();
+
+        setInvoiceState("confirmed");
+      } catch (err) {
+        console.error(
+          "Failed to create invoice from payment schedules",
+          {
+            assessmentServiceId,
+            paymentScheduleIds,
+            err,
+          },
+        );
+
+        setInvoiceState("idle");
+
+        setInvoiceError(
+          extractErrorMessage(err),
+        );
+      }
+    }, [
+      schedule,
+      selection.selectedCount,
+      selection.selectedInstallments,
+      assessmentServiceId,
+      createInvoice,
+      refetch,
+    ]);
+
+  const handleReviewOpenChange =
+    useCallback(
+      (open: boolean) => {
+        /*
+         * Do not allow the user to close the sheet
+         * while the invoice request is running.
+         */
+        if (
+          !open &&
+          invoiceState === "submitting"
+        ) {
+          return;
+        }
+
+        setReviewOpen(open);
+
+        if (
+          !open &&
+          invoiceState === "confirmed"
+        ) {
+          selection.clear();
+          resetInvoiceState();
+        }
+      },
+      [
+        invoiceState,
+        selection.clear,
+        resetInvoiceState,
+      ],
+    );
+
+  const handleDoneReview =
+    useCallback(() => {
+      setReviewOpen(false);
+
+      selection.clear();
+
+      resetInvoiceState();
+    }, [
+      selection.clear,
+      resetInvoiceState,
+    ]);
 
   // ------------------------------------------------------------------------
   // LEASE AMENDMENT ACTION
   // ------------------------------------------------------------------------
 
-  const handleCreateAmendment = useCallback(() => {
-    if (!canCreateLeaseAmendment) {
-      return;
-    }
+  const handleCreateAmendment =
+    useCallback(() => {
+      if (
+        !canCreateLeaseAmendment ||
+        !assessmentId
+      ) {
+        return;
+      }
 
-    if (!assessmentId) {
-      return;
-    }
-
-    router.push(
-      `/office/dashboard/lease-amendments/create?assessment_id=${encodeURIComponent(
-        assessmentId,
-      )}`,
-    );
-  }, [
-    canCreateLeaseAmendment,
-    assessmentId,
-    router,
-  ]);
+      router.push(
+        `/office/dashboard/lease-amendments/create?assessment_id=${encodeURIComponent(
+          assessmentId,
+        )}`,
+      );
+    }, [
+      canCreateLeaseAmendment,
+      assessmentId,
+      router,
+    ]);
 
   // ------------------------------------------------------------------------
-  // Guard states
+  // GUARD STATES
   // ------------------------------------------------------------------------
 
   if (!hasValidRoute) {
@@ -1759,26 +2282,29 @@ export default function PaymentScheduleManagementPage() {
   }
 
   // ------------------------------------------------------------------------
-  // Derived UI state
+  // DERIVED UI STATE
   // ------------------------------------------------------------------------
 
-  const hasSelectable = selection.selectable.length > 0;
+  const hasSelectable =
+    selection.selectable.length > 0;
 
   const hasFilters =
     Boolean(filters.search.trim()) ||
     filters.statusFilter !== "all";
 
   const allOutstandingUnavailable =
-    summary.totalRemaining > 0 && !hasSelectable;
+    summary.totalRemaining > 0 &&
+    !hasSelectable;
 
   const overallStatus =
     summary.overdueCount > 0
       ? {
           label: "Overdue",
-          variant: "destructive" as const,
+          variant:
+            "destructive" as const,
         }
-      : summary.pendingCount === 0 &&
-          summary.partiallyPaidCount === 0
+      : summary.totalRemaining <= 0 &&
+          summary.installmentCount > 0
         ? {
             label: "Fully paid",
             variant: "default" as const,
@@ -1794,7 +2320,7 @@ export default function PaymentScheduleManagementPage() {
   };
 
   // ------------------------------------------------------------------------
-  // Render
+  // RENDER
   // ------------------------------------------------------------------------
 
   return (
@@ -1819,7 +2345,9 @@ export default function PaymentScheduleManagementPage() {
             </h1>
 
             {summary.installmentCount > 0 && (
-              <Badge variant={overallStatus.variant}>
+              <Badge
+                variant={overallStatus.variant}
+              >
                 {overallStatus.label}
               </Badge>
             )}
@@ -1831,96 +2359,112 @@ export default function PaymentScheduleManagementPage() {
               schedule.revenueCode,
             ]
               .filter(Boolean)
-              .join(" · ") || "Assessment service"}
+              .join(" · ") ||
+              "Assessment service"}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-  {canCreateLeaseAmendment && (
-    <Button
-      variant="default"
-      onClick={handleCreateAmendment}
-    >
-      <FileText className="mr-2 size-4" />
-      Create Amendment
-    </Button>
-  )}
+          {canCreateLeaseAmendment && (
+            <Button
+              variant="default"
+              onClick={handleCreateAmendment}
+            >
+              <FileText className="mr-2 size-4" />
+              Create Amendment
+            </Button>
+          )}
 
-  <Button
-    variant="outline"
-    disabled={isFetching}
-    onClick={() => void refetch()}
-  >
-    <RefreshCw
-      className={`mr-2 size-4 ${
-        isFetching ? "animate-spin" : ""
-      }`}
-    />
-    Refresh
-  </Button>
-</div>
+          <Button
+            variant="outline"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+          >
+            <RefreshCw
+              className={cn(
+                "mr-2 size-4",
+                isFetching && "animate-spin",
+              )}
+            />
+            Refresh
+          </Button>
+        </div>
       </header>
 
-      
-{/* SUMMARY */}
+      {/* SUMMARY */}
 
-<Card>
-  <CardContent className="space-y-5 p-5">
-    <div className="grid gap-5 sm:grid-cols-3">
-      <Stat
-        label="Total scheduled"
-        value={formatCurrency(summary.totalDue)}
-        hint={`${summary.installmentCount} installments`}
-      />
+      <Card>
+        <CardContent className="space-y-5 p-5">
+          <div className="grid gap-5 sm:grid-cols-3">
+            <Stat
+              label="Total scheduled"
+              value={formatCurrency(
+                summary.totalDue,
+              )}
+              hint={`${summary.installmentCount} installments`}
+            />
 
-      <Stat
-        label="Paid"
-        value={formatCurrency(summary.totalPaid)}
-        hint={`${summary.paidCount} fully paid`}
-        tone="success"
-      />
+            <Stat
+              label="Paid"
+              value={formatCurrency(
+                summary.totalPaid,
+              )}
+              hint={`${summary.paidCount} fully paid`}
+              tone="success"
+            />
 
-      <Stat
-        label="Outstanding"
-        value={formatCurrency(summary.totalRemaining)}
-        hint={
-          summary.overdueCount > 0
-            ? `${summary.overdueCount} overdue`
-            : summary.finalDueDate
-              ? `Final due ${formatEthiopianDate(summary.finalDueDate)}`
-              : "No due date"
-        }
-        tone={
-          summary.overdueCount > 0
-            ? "warning"
-            : "default"
-        }
-      />
-    </div>
+            <Stat
+              label="Outstanding"
+              value={formatCurrency(
+                summary.totalRemaining,
+              )}
+              hint={
+                summary.overdueCount > 0
+                  ? `${summary.overdueCount} overdue`
+                  : summary.finalDueDate
+                    ? `Final due ${formatEthiopianDate(
+                        summary.finalDueDate,
+                      )}`
+                    : "No due date"
+              }
+              tone={
+                summary.overdueCount > 0
+                  ? "warning"
+                  : "default"
+              }
+            />
+          </div>
 
-    <div>
-      <div className="mb-1.5 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-        <span>{summary.progress}% paid</span>
+          <div>
+            <div className="mb-1.5 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                {summary.progress}% paid
+              </span>
 
-        <span>
-          {summary.firstDueDate
-            ? formatEthiopianDate(summary.firstDueDate)
-            : "—"}
-          {" – "}
-          {summary.finalDueDate
-            ? formatEthiopianDate(summary.finalDueDate)
-            : "—"}
-        </span>
-      </div>
+              <span>
+                {summary.firstDueDate
+                  ? formatEthiopianDate(
+                      summary.firstDueDate,
+                    )
+                  : "—"}
+                {" – "}
+                {summary.finalDueDate
+                  ? formatEthiopianDate(
+                      summary.finalDueDate,
+                    )
+                  : "—"}
+              </span>
+            </div>
 
-      <Progress
-        value={summary.progress}
-        className="h-2"
-      />
-    </div>
-  </CardContent>
-</Card>
+            <Progress
+              value={summary.progress}
+              className="h-2"
+            />
+          </div>
+        </CardContent>
+      </Card>
 
+      {/* NO AVAILABLE INSTALLMENTS */}
 
       {allOutstandingUnavailable && (
         <div
@@ -1935,8 +2479,7 @@ export default function PaymentScheduleManagementPage() {
             </p>
 
             <p className="mt-0.5 text-sm text-muted-foreground">
-              The remaining balance is already on an invoice or cannot be
-              invoiced right now.
+              The remaining balance is already on an invoice or cannot be invoiced right now.
             </p>
           </div>
         </div>
@@ -1948,7 +2491,9 @@ export default function PaymentScheduleManagementPage() {
         <div className="space-y-3 border-b p-5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <h2 className="font-semibold">Installments</h2>
+              <h2 className="font-semibold">
+                Installments
+              </h2>
 
               <p className="text-sm text-muted-foreground">
                 Select the installments you want on a new invoice.
@@ -1961,7 +2506,9 @@ export default function PaymentScheduleManagementPage() {
               <Input
                 value={filters.search}
                 onChange={(event) =>
-                  filters.setSearch(event.target.value)
+                  filters.setSearch(
+                    event.target.value,
+                  )
                 }
                 placeholder="Search installments"
                 aria-label="Search installments"
@@ -1990,7 +2537,8 @@ export default function PaymentScheduleManagementPage() {
                   </TabsTrigger>
 
                   <TabsTrigger value="partially_paid">
-                    Partial {summary.partiallyPaidCount}
+                    Partial{" "}
+                    {summary.partiallyPaidCount}
                   </TabsTrigger>
 
                   <TabsTrigger value="paid">
@@ -2013,7 +2561,9 @@ export default function PaymentScheduleManagementPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => selection.selectNext(3)}
+                  onClick={() =>
+                    selection.selectNext(3)
+                  }
                 >
                   Next 3
                 </Button>
@@ -2047,7 +2597,9 @@ export default function PaymentScheduleManagementPage() {
                       disabled={
                         currentPageSelectable.length === 0
                       }
-                      onCheckedChange={toggleCurrentPage}
+                      onCheckedChange={
+                        toggleCurrentPage
+                      }
                       aria-label="Select all available installments on this page"
                     />
                   </TableHead>
@@ -2056,7 +2608,9 @@ export default function PaymentScheduleManagementPage() {
                     No.
                   </TableHead>
 
-                  <TableHead>Due date</TableHead>
+                  <TableHead>
+                    Due date
+                  </TableHead>
 
                   <TableHead className="text-right">
                     Amount due
@@ -2070,23 +2624,29 @@ export default function PaymentScheduleManagementPage() {
                     Remaining
                   </TableHead>
 
-                  <TableHead>Status</TableHead>
+                  <TableHead>
+                    Status
+                  </TableHead>
                 </TableRow>
               </TableHeader>
 
               <TableBody>
-                {filters.paginated.map((installment) => (
-                  <InstallmentRow
-                    key={installment.id}
-                    installment={installment}
-                    selected={selection.selectedIds.has(
-                      installment.id,
-                    )}
-                    onToggle={() =>
-                      selection.toggle(installment)
-                    }
-                  />
-                ))}
+                {filters.paginated.map(
+                  (installment) => (
+                    <InstallmentRow
+                      key={installment.id}
+                      installment={installment}
+                      selected={selection.selectedIds.has(
+                        installment.id,
+                      )}
+                      onToggle={() =>
+                        selection.toggle(
+                          installment,
+                        )
+                      }
+                    />
+                  ),
+                )}
 
                 {filters.paginated.length === 0 && (
                   <EmptyState
@@ -2105,7 +2665,9 @@ export default function PaymentScheduleManagementPage() {
           totalResults={filters.filtered.length}
           pageSize={filters.pageSize}
           onPageChange={filters.setPage}
-          onPageSizeChange={filters.setPageSize}
+          onPageSizeChange={
+            filters.setPageSize
+          }
         />
       </Card>
 
@@ -2125,7 +2687,9 @@ export default function PaymentScheduleManagementPage() {
       <PaymentReviewSheet
         open={reviewOpen}
         onOpenChange={handleReviewOpenChange}
-        installments={selection.selectedInstallments}
+        installments={
+          selection.selectedInstallments
+        }
         totalAmount={selection.selectedAmount}
         invoiceState={invoiceState}
         invoiceReference={invoiceReference}

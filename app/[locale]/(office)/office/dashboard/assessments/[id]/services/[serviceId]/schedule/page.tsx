@@ -56,7 +56,7 @@ import type {
 import { useSelector } from "react-redux";
 import { RootState } from "@/lib/store/store";
 import { PermissionAction, UserPermission } from "@/types/user";
-import { cn } from "@/lib/utils";
+import { cn, formatEthiopianDate } from "@/lib/utils";
 
 // ============================================================================
 // TYPES
@@ -1123,8 +1123,10 @@ function InstallmentRow({
               isOverdue && "text-destructive"
             )}
           >
-            {formatDate(installment.dueDate)}
-          </span>
+        {installment.dueDate
+          ? formatEthiopianDate(installment.dueDate)
+          : "No due date"} 
+        </span>
 
           {isOverdue && (
             <span className="flex items-center gap-1 text-[11px] font-medium text-destructive">
@@ -1859,57 +1861,66 @@ export default function PaymentScheduleManagementPage() {
 </div>
       </header>
 
-      {/* SUMMARY */}
+      
+{/* SUMMARY */}
 
-      <Card>
-        <CardContent className="space-y-5 p-5">
-          <div className="grid gap-5 sm:grid-cols-3">
-            <Stat
-              label="Total scheduled"
-              value={formatCurrency(summary.totalDue)}
-              hint={`${summary.installmentCount} installments`}
-            />
+<Card>
+  <CardContent className="space-y-5 p-5">
+    <div className="grid gap-5 sm:grid-cols-3">
+      <Stat
+        label="Total scheduled"
+        value={formatCurrency(summary.totalDue)}
+        hint={`${summary.installmentCount} installments`}
+      />
 
-            <Stat
-              label="Paid"
-              value={formatCurrency(summary.totalPaid)}
-              hint={`${summary.paidCount} fully paid`}
-              tone="success"
-            />
+      <Stat
+        label="Paid"
+        value={formatCurrency(summary.totalPaid)}
+        hint={`${summary.paidCount} fully paid`}
+        tone="success"
+      />
 
-            <Stat
-              label="Outstanding"
-              value={formatCurrency(summary.totalRemaining)}
-              hint={
-                summary.overdueCount > 0
-                  ? `${summary.overdueCount} overdue`
-                  : `Final due ${formatDate(summary.finalDueDate)}`
-              }
-              tone={
-                summary.overdueCount > 0
-                  ? "warning"
-                  : "default"
-              }
-            />
-          </div>
+      <Stat
+        label="Outstanding"
+        value={formatCurrency(summary.totalRemaining)}
+        hint={
+          summary.overdueCount > 0
+            ? `${summary.overdueCount} overdue`
+            : summary.finalDueDate
+              ? `Final due ${formatEthiopianDate(summary.finalDueDate)}`
+              : "No due date"
+        }
+        tone={
+          summary.overdueCount > 0
+            ? "warning"
+            : "default"
+        }
+      />
+    </div>
 
-          <div>
-            <div className="mb-1.5 flex justify-between text-xs text-muted-foreground">
-              <span>{summary.progress}% paid</span>
+    <div>
+      <div className="mb-1.5 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+        <span>{summary.progress}% paid</span>
 
-              <span>
-                {formatDate(summary.firstDueDate)} –{" "}
-                {formatDate(summary.finalDueDate)}
-              </span>
-            </div>
+        <span>
+          {summary.firstDueDate
+            ? formatEthiopianDate(summary.firstDueDate)
+            : "—"}
+          {" – "}
+          {summary.finalDueDate
+            ? formatEthiopianDate(summary.finalDueDate)
+            : "—"}
+        </span>
+      </div>
 
-            <Progress
-              value={summary.progress}
-              className="h-2"
-            />
-          </div>
-        </CardContent>
-      </Card>
+      <Progress
+        value={summary.progress}
+        className="h-2"
+      />
+    </div>
+  </CardContent>
+</Card>
+
 
       {allOutstandingUnavailable && (
         <div
